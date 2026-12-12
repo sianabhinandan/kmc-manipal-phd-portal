@@ -1,0 +1,21 @@
+{
+  "name": "KMC Manipal PhD Admissions Portal",
+  "short_name": "KMC PhD 2026",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F8F9FA",
+  "theme_color": "#D94E1F",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./mahe-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "./mahe-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
