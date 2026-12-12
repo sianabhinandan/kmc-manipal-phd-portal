@@ -188,6 +188,18 @@
       } catch (e) { return { ...DEFAULT_FIELD_RULES }; }
     }
 
+    const DEFAULT_SLOT_CONFIG = {
+      morningEnabled: true, morningStart: "09:15", morningEnd: "12:30", morningCount: 3,
+      afternoonEnabled: true, afternoonStart: "14:00", afternoonEnd: "16:30", afternoonCount: 3,
+      interviewMins: 10, breakMins: 5, oneBlockPerDay: true
+    };
+    function getSlotConfig() {
+      try {
+        const raw = appData && appData.config && appData.config.SLOT_CONFIG;
+        return raw ? { ...DEFAULT_SLOT_CONFIG, ...JSON.parse(raw) } : { ...DEFAULT_SLOT_CONFIG };
+      } catch (e) { return { ...DEFAULT_SLOT_CONFIG }; }
+    }
+
     async function apiCall(action, payload = {}) {
       const res = await fetch(PORTAL_CONFIG.API_URL, {
         method: "POST",
@@ -250,9 +262,8 @@
       COORDINATOR: [
         { id: "overview", label: "🏠 Overview" },
         { id: "explorer", label: "🔍 Match Explorer" },
-        { id: "slots", label: "📅 Teams Hub & Slots" },
-        { id: "guidePrefs", label: "🎯 Guide Prefs" },
-        { id: "allotments", label: "✅ Allotments" },
+        { id: "slots", label: "📅 Schedule" },
+        { id: "allotments", label: "✅ Docs & Allotments" },
         { id: "queries", label: "💬 Queries" },
         { id: "profile", label: "👤 Profile" }
       ],
@@ -334,7 +345,7 @@
       const el = document.getElementById("mainContent");
       if (activeTab === "overview") el.innerHTML = renderOverview();
       else if (activeTab === "explorer") el.innerHTML = renderMatchExplorer();
-      else if (activeTab === "slots") el.innerHTML = renderSlotsAdmin();
+      else if (activeTab === "slots") { el.innerHTML = renderSlotsAdmin(); if (currentUser.role === "SUPER_ADMIN") setTimeout(updateSlotPreview, 0); }
       else if (activeTab === "guidePrefs") el.innerHTML = renderGuidePrefs();
       else if (activeTab === "allotments") el.innerHTML = renderAllotments();
       else if (activeTab === "users") renderUsersView(el);
@@ -354,15 +365,29 @@
       const activeCoOrgs = (appData.memberRooms || []).filter(m => String(m.Active).toUpperCase() === "YES").length;
 
       let actionButtons = "";
-      if (currentUser.role === "SUPER_ADMIN" || currentUser.role === "COORDINATOR") {
+      if (currentUser.role === "SUPER_ADMIN") {
         actionButtons = `
           <button onclick="runSync()" class="btn-pill bg-[#5C3A21]">🔄 Sync & Match (Pref 1-10)</button>
           <button onclick="runDriveInit()" class="btn-pill bg-[#0F766E]">📁 Init Drive Folders</button>
-          <button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 Teams Hub & Co-Orgs (${activeCoOrgs})</button>
+          <button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 Teams Hub & Slots (${activeCoOrgs})</button>
           <button onclick="exportMaheExcel()" class="btn-pill bg-[#D94E1F]">📊 Export MAHE Excel</button>
           <button onclick="switchTab('guidePrefs')" class="btn-pill bg-[#0369A1]">🎯 Guide Pref Limits</button>
           <button onclick="switchTab('allotments')" class="btn-pill bg-[#BE123C]">⚠️ Conflicts (${conflicts})</button>
           <button onclick="refreshData()" class="btn-pill bg-[#7E22CE]">⚡ Refresh Data</button>
+        `;
+      } else if (currentUser.role === "COORDINATOR") {
+        actionButtons = `
+          <button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 View Master Schedule</button>
+          <button onclick="switchTab('explorer')" class="btn-pill bg-[#0369A1]">🔍 Match Explorer</button>
+          <button onclick="switchTab('allotments')" class="btn-pill bg-[#0F766E]">✅ Verify Candidate Docs</button>
+          <button onclick="exportMaheExcel()" class="btn-pill bg-[#D94E1F]">📊 Export MAHE Excel</button>
+          <button onclick="switchTab('queries')" class="btn-pill bg-[#5C3A21]">💬 Answer Queries</button>
+          <button onclick="refreshData()" class="btn-pill bg-[#7E22CE]">⚡ Refresh</button>
+        `;
+      } else if (currentUser.role === "OBSERVER") {
+        actionButtons = `
+          <button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 View Interview Schedule</button>
+          <button onclick="refreshData()" class="btn-pill bg-[#D94E1F]">⚡ Refresh</button>
         `;
       } else if (currentUser.role === "GUIDE") {
         actionButtons = `
@@ -519,7 +544,7 @@
                           <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name}</td>
                           <td class="p-2.5">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
                           <td class="p-2.5"><b>${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `<div class="text-[10px] text-emerald-700 font-bold">${a.Total_Marks_100}/100</div>` : ''}</td>
-                          <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button><button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button></td>
+                          <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>${currentUser.role === 'SUPER_ADMIN' ? `<button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button>` : ''}</td>
                         </tr>
                       `).join("")}
                     </tbody>
@@ -660,7 +685,8 @@
       const datesVal = cfg.INTERVIEW_DATES || "16-12-2026,17-12-2026,18-12-2026";
       const officialLink = cfg.OFFICIAL_TEAMS_LINK || "";
 
-      return `
+      const isSuper = currentUser.role === "SUPER_ADMIN";
+      const adminSetupHtml = isSuper ? `
         <!-- Step 1: Single Official Teams Hub Link -->
         <div class="card-warm p-6 space-y-3 border-l-4 border-l-[#4F46E5]">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -710,27 +736,87 @@
           </div>
         </div>
 
-        <!-- Step 3: Dynamic Interview Dates & Slot Generator -->
-        <div class="card-warm p-6 space-y-3">
-          <div>
-            <h3 class="text-lg font-extrabold text-slate-800">3. Change Interview Dates & Rebuild Slots (23 Slots/Day per Co-Organizer)</h3>
-            <p class="text-xs text-slate-500">Update dates anytime (dd-mm-yyyy, comma-separated). Unbooked slots from old dates are automatically cleared so Guides only see the new dates.</p>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+        <!-- Step 3: Interactive Slot Simulator, Roster Builder & PDF/Word Export -->
+        <div class="card-warm p-6 space-y-5 border-l-4 border-l-[#D94E1F]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Interview Dates (dd-mm-yyyy)</label>
-              <input id="slotDatesInput" type="text" value="${datesVal}" class="w-full px-3 py-2 border rounded-xl text-xs font-semibold" />
+              <h3 class="text-lg font-extrabold text-slate-800">3. Interactive Slot Simulator &amp; Roster Builder</h3>
+              <p class="text-xs text-slate-500">Test any combination of dates, timings, durations, and Co-Organizer blocks live before generating final slots.</p>
+            </div>
+            <div class="text-xs font-semibold text-slate-600 bg-[#FDFBF7] px-3 py-1.5 rounded-xl border border-[#EFE8DF]">
+              Saved Slots: <b>${slots.length}</b> • Booked: <b class="text-emerald-700">${booked.length}</b> • Free: <b class="text-[#D94E1F]">${slots.length - booked.length}</b>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Interview Dates (dd-mm-yyyy, comma-separated)</label>
+              <input id="slotDatesInput" oninput="updateSlotPreview()" type="text" value="${datesVal}" class="w-full px-3 py-2 border rounded-xl font-semibold" />
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">MAHE Reporting Deadline</label>
-              <input id="deadlineInput" type="text" value="${cfg.REPORTING_DEADLINE || '30-12-2026'}" class="w-full px-3 py-2 border rounded-xl text-xs font-semibold" />
+              <input id="deadlineInput" type="text" value="${cfg.REPORTING_DEADLINE || '30-12-2026'}" class="w-full px-3 py-2 border rounded-xl font-semibold" />
             </div>
-            <button onclick="generateSlots()" class="btn-pill bg-[#D94E1F] justify-center">🔄 Update Dates & Rebuild Slots</button>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Interview (Min)</label>
+                <input id="simIntMins" oninput="updateSlotPreview()" type="number" min="5" max="60" value="${getSlotConfig().interviewMins}" class="w-full px-2.5 py-2 border rounded-xl font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Break (Min)</label>
+                <input id="simBrkMins" oninput="updateSlotPreview()" type="number" min="0" max="30" value="${getSlotConfig().breakMins}" class="w-full px-2.5 py-2 border rounded-xl font-bold" />
+              </div>
+            </div>
           </div>
-          <div class="text-xs font-semibold text-slate-600">Total Active Slots: <b>${slots.length}</b> • Booked: <b class="text-emerald-700">${booked.length}</b> • Available: <b class="text-[#D94E1F]">${slots.length - booked.length}</b></div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <!-- Morning Block Config -->
+            <div class="p-4 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] space-y-2.5">
+              <label class="flex items-center gap-2 font-extrabold text-slate-800 cursor-pointer">
+                <input id="simMorningOn" onchange="updateSlotPreview()" type="checkbox" ${getSlotConfig().morningEnabled ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F]" />
+                <span>☀️ Morning Block</span>
+              </label>
+              <div class="grid grid-cols-3 gap-2">
+                <div><label class="text-[10px] font-bold text-slate-500">Start (HH:MM)</label><input id="simMorningStart" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().morningStart}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">End (HH:MM)</label><input id="simMorningEnd" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().morningEnd}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">Staff Count</label><input id="simMorningCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().morningCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
+              </div>
+            </div>
+
+            <!-- Afternoon Block Config -->
+            <div class="p-4 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] space-y-2.5">
+              <label class="flex items-center gap-2 font-extrabold text-slate-800 cursor-pointer">
+                <input id="simAfternoonOn" onchange="updateSlotPreview()" type="checkbox" ${getSlotConfig().afternoonEnabled ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F]" />
+                <span>🌤️ Afternoon Block</span>
+              </label>
+              <div class="grid grid-cols-3 gap-2">
+                <div><label class="text-[10px] font-bold text-slate-500">Start (HH:MM)</label><input id="simAfternoonStart" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().afternoonStart}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">End (HH:MM)</label><input id="simAfternoonEnd" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().afternoonEnd}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">Staff Count</label><input id="simAfternoonCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().afternoonCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+              <input id="simOneBlock" onchange="updateSlotPreview()" type="checkbox" ${getSlotConfig().oneBlockPerDay ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F]" />
+              <span>Restrict each Co-Organizer to max 1 block per day (remaining staff rotate OFF each day)</span>
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="generateSlots()" class="btn-pill bg-[#D94E1F]">✅ Confirm &amp; Generate Final Slots</button>
+              <button onclick="printRosterPDF()" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Roster PDF</button>
+              <button onclick="downloadRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Roster Word (.doc)</button>
+            </div>
+          </div>
+
+          <!-- Live Simulation Feasibility & Roster Preview -->
+          <div id="simPreviewContainer" class="space-y-4 pt-2 border-t border-[#EFE8DF]"></div>
         </div>
 
-        <!-- Step 4: Master Booked Interviews -->
+      ` : "";
+      return `
+        ${adminSetupHtml}
+        <!-- Step 4: Master Booked Interviews (View Only for Coordinator & Observer) -->
         <div class="card-warm p-6">
           <h3 class="text-lg font-extrabold text-slate-800 mb-3">4. Master Booked Interviews (${booked.length})</h3>
           <div class="overflow-x-auto">
@@ -1051,7 +1137,7 @@
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Total / 100</th><th class="p-2.5">Decision</th><th class="p-2.5">Candidate Choice</th><th class="p-2.5">Lock</th></tr></thead>
               <tbody class="divide-y">
-                ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="text-left text-sky-700 hover:underline">${a.Candidate_Name} (${a.Application_Number}) 👁️</button></td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>`}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
+                ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="text-left text-sky-700 hover:underline">${a.Candidate_Name} (${a.Application_Number}) 👁️</button></td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : (currentUser.role === 'SUPER_ADMIN' ? `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>` : '<span class="text-slate-400">Super Admin Only</span>')}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1227,7 +1313,290 @@
     async function saveOfficialLink() { const r = await apiCall("saveOfficialTeamsLink", { requesterRole: currentUser.role, teamsLink: document.getElementById("officialTeamsInput").value }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function addNewCoOrg() { const r = await apiCall("addCoOrganizer", { requesterRole: currentUser.role }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function saveCoOrg(id) { const r = await apiCall("updateCoOrganizer", { requesterRole: currentUser.role, memberId: id, memberName: document.getElementById("mName_"+id).value, email: document.getElementById("mEmail_"+id).value, roomName: document.getElementById("mRoom_"+id).value, active: document.getElementById("mAct_"+id).value }); showToast(r.success ? r.message : r.error, !r.success); }
-    async function generateSlots() { const r = await apiCall("generateInterviewSlots", { requesterRole: currentUser.role, datesCsv: document.getElementById("slotDatesInput").value, reportingDeadline: document.getElementById("deadlineInput").value, clearOldUnbooked: true }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
+    function readSimulatorInputs() {
+      return {
+        datesCsv: (document.getElementById("slotDatesInput")?.value || "").trim(),
+        reportingDeadline: (document.getElementById("deadlineInput")?.value || "30-12-2026").trim(),
+        slotConfig: {
+          morningEnabled: !!document.getElementById("simMorningOn")?.checked,
+          morningStart: document.getElementById("simMorningStart")?.value || "09:15",
+          morningEnd: document.getElementById("simMorningEnd")?.value || "12:30",
+          morningCount: Number(document.getElementById("simMorningCount")?.value || 0),
+          afternoonEnabled: !!document.getElementById("simAfternoonOn")?.checked,
+          afternoonStart: document.getElementById("simAfternoonStart")?.value || "14:00",
+          afternoonEnd: document.getElementById("simAfternoonEnd")?.value || "16:30",
+          afternoonCount: Number(document.getElementById("simAfternoonCount")?.value || 0),
+          interviewMins: Math.max(5, Number(document.getElementById("simIntMins")?.value || 10)),
+          breakMins: Math.max(0, Number(document.getElementById("simBrkMins")?.value || 0)),
+          oneBlockPerDay: !!document.getElementById("simOneBlock")?.checked
+        }
+      };
+    }
+
+    function computeRosterSimulation() {
+      const inp = readSimulatorInputs();
+      const sc = inp.slotConfig;
+      const dates = inp.datesCsv.split(",").map(s => s.trim()).filter(Boolean);
+      const members = (appData.memberRooms || []).filter(m => String(m.Active).toUpperCase() === "YES");
+      const n = members.length;
+      const stepMins = sc.interviewMins + sc.breakMins;
+
+      const parseHM = (str) => { const p = String(str || "09:15").split(":"); return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0); };
+      const buildWin = (sStr, eStr) => {
+        const arr = [];
+        let cur = parseHM(sStr), end = parseHM(eStr);
+        while (cur + sc.interviewMins <= end) {
+          const sH = String(Math.floor(cur / 60)).padStart(2, "0"), sM = String(cur % 60).padStart(2, "0");
+          const eC = cur + sc.interviewMins;
+          const eH = String(Math.floor(eC / 60)).padStart(2, "0"), eM = String(eC % 60).padStart(2, "0");
+          arr.push({ start: `${sH}:${sM}:00`, end: `${eH}:${eM}:00`, label: `${sH}:${sM} - ${eH}:${eM}` });
+          cur += stepMins;
+        }
+        return arr;
+      };
+
+      const morningSlots = sc.morningEnabled ? buildWin(sc.morningStart, sc.morningEnd) : [];
+      const afternoonSlots = sc.afternoonEnabled ? buildWin(sc.afternoonStart, sc.afternoonEnd) : [];
+      const mCount = sc.morningEnabled ? Math.min(Math.max(0, sc.morningCount), n) : 0;
+      const aCount = sc.afternoonEnabled
+        ? (sc.oneBlockPerDay ? Math.min(Math.max(0, sc.afternoonCount), Math.max(0, n - mCount)) : Math.min(Math.max(0, sc.afternoonCount), n))
+        : 0;
+      const offPerDay = sc.oneBlockPerDay ? Math.max(0, n - (mCount + aCount)) : 0;
+
+      const workload = {};
+      members.forEach(m => workload[m.Member_ID] = { id: m.Member_ID, name: m.Member_Name, email: m.Email || "-", morning: 0, afternoon: 0, off: 0, slots: 0 });
+
+      const days = dates.map((dStr, dayIdx) => {
+        const mList = [], aList = [];
+        if (n > 0) {
+          if (sc.oneBlockPerDay) {
+            const stepRot = offPerDay > 0 ? offPerDay : Math.max(1, mCount);
+            const startIdx = (n - ((dayIdx * stepRot) % n)) % n;
+            for (let i = 0; i < mCount; i++) mList.push({ ...members[(startIdx + i) % n], room: `Breakout Room ${i + 1}` });
+            for (let i = 0; i < aCount; i++) aList.push({ ...members[(startIdx + mCount + i) % n], room: `Breakout Room ${i + 1}` });
+          } else {
+            for (let i = 0; i < mCount; i++) mList.push({ ...members[((dayIdx * mCount) + i) % n], room: `Breakout Room ${i + 1}` });
+            for (let i = 0; i < aCount; i++) aList.push({ ...members[((dayIdx * aCount) + i) % n], room: `Breakout Room ${i + 1}` });
+          }
+        }
+        const workingIds = new Set([...mList.map(x => x.Member_ID), ...aList.map(x => x.Member_ID)]);
+        const offList = members.filter(m => !workingIds.has(m.Member_ID));
+
+        mList.forEach(x => { workload[x.Member_ID].morning++; workload[x.Member_ID].slots += morningSlots.length; });
+        aList.forEach(x => { workload[x.Member_ID].afternoon++; workload[x.Member_ID].slots += afternoonSlots.length; });
+        offList.forEach(x => { workload[x.Member_ID].off++; });
+
+        const dayCap = (mList.length * morningSlots.length) + (aList.length * afternoonSlots.length);
+        return { date: dStr, morningMembers: mList, afternoonMembers: aList, offMembers: offList, dayCap };
+      });
+
+      const totalSlots = days.reduce((acc, d) => acc + d.dayCap, 0);
+      const apps = appData.applications || [];
+      const top3Demand = apps.filter(a => Number(a.Preference_Rank) <= 3).length;
+      const top10Demand = apps.length;
+
+      return { inp, sc, dates, members, morningSlots, afternoonSlots, mCount, aCount, offPerDay, days, totalSlots, top3Demand, top10Demand, workload: Object.values(workload) };
+    }
+
+    function updateSlotPreview() {
+      const box = document.getElementById("simPreviewContainer");
+      if (!box) return;
+      const sim = computeRosterSimulation();
+      if (!sim.dates.length || !sim.members.length) {
+        box.innerHTML = `<div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">Enter at least 1 interview date and ensure at least 1 Co-Organizer is Active = YES.</div>`;
+        return;
+      }
+
+      const diff3 = sim.totalSlots - sim.top3Demand;
+      const diff10 = sim.totalSlots - sim.top10Demand;
+      const daySlots = sim.days[0] ? sim.days[0].dayCap : 0;
+
+      box.innerHTML = `
+        <!-- Live Capacity & Feasibility Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+            <div class="text-[10px] font-bold text-slate-400 uppercase">Simulated Capacity</div>
+            <div class="text-xl font-extrabold text-slate-900 mt-0.5">${sim.totalSlots} Total Slots</div>
+            <div class="text-[11px] text-slate-500">${daySlots}/day (${sim.morningSlots.length} AM × ${sim.mCount} + ${sim.afternoonSlots.length} PM × ${sim.aCount})</div>
+          </div>
+          <div class="p-3.5 rounded-xl border ${diff3 >= 0 ? 'bg-emerald-50/60 border-emerald-200' : 'bg-red-50 border-red-200'}">
+            <div class="text-[10px] font-bold uppercase ${diff3 >= 0 ? 'text-emerald-700' : 'text-red-700'}">Top 3 Prefs Feasibility (${sim.top3Demand} Matches)</div>
+            <div class="text-lg font-extrabold mt-0.5 ${diff3 >= 0 ? 'text-emerald-800' : 'text-red-700'}">${diff3 >= 0 ? `✅ Feasible (+${diff3} buffer)` : `⚠️ Short by ${Math.abs(diff3)} slots`}</div>
+            <div class="text-[11px] text-slate-600">${sim.sc.oneBlockPerDay ? `${sim.mCount + sim.aCount} working/day • ${sim.offPerDay} off/day` : 'Double-block allowed'}</div>
+          </div>
+          <div class="p-3.5 rounded-xl border ${diff10 >= 0 ? 'bg-sky-50/60 border-sky-200' : 'bg-amber-50 border-amber-200'}">
+            <div class="text-[10px] font-bold uppercase ${diff10 >= 0 ? 'text-sky-700' : 'text-amber-700'}">Top 10 Prefs Feasibility (${sim.top10Demand} Matches)</div>
+            <div class="text-lg font-extrabold mt-0.5 ${diff10 >= 0 ? 'text-sky-800' : 'text-amber-800'}">${diff10 >= 0 ? `✅ Feasible (+${diff10} buffer)` : `⚠️ Short by ${Math.abs(diff10)} slots`}</div>
+            <div class="text-[11px] text-slate-600">${sim.sc.interviewMins}m interview + ${sim.sc.breakMins}m break</div>
+          </div>
+        </div>
+
+        <!-- Day-by-Day Roster Preview -->
+        <div class="overflow-x-auto border border-[#EFE8DF] rounded-xl">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
+              <tr><th class="p-2.5">Date (IST)</th><th class="p-2.5">☀️ Morning (${sim.sc.morningEnabled ? `${sim.sc.morningStart}–${sim.sc.morningEnd}` : 'OFF'})</th><th class="p-2.5">🌤️ Afternoon (${sim.sc.afternoonEnabled ? `${sim.sc.afternoonStart}–${sim.sc.afternoonEnd}` : 'OFF'})</th><th class="p-2.5">🏖️ Day Off</th><th class="p-2.5">Slots</th></tr>
+            </thead>
+            <tbody class="divide-y bg-white">
+              ${sim.days.map(d => `
+                <tr>
+                  <td class="p-2.5 font-extrabold text-slate-800">${d.date}</td>
+                  <td class="p-2.5">${d.morningMembers.length ? d.morningMembers.map(m => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#D94E1F] font-semibold">${m.Member_Name} (${m.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400">None</span>'}</td>
+                  <td class="p-2.5">${d.afternoonMembers.length ? d.afternoonMembers.map(m => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 font-semibold">${m.Member_Name} (${m.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400">None</span>'}</td>
+                  <td class="p-2.5">${d.offMembers.length ? d.offMembers.map(m => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">${m.Member_Name}</span>`).join("") : '<span class="text-slate-400">None</span>'}</td>
+                  <td class="p-2.5 font-extrabold">${d.dayCap}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Per-Member Workload Fairness Summary -->
+        <details class="border border-[#EFE8DF] rounded-xl p-3 bg-[#FDFBF7]">
+          <summary class="text-xs font-extrabold text-slate-700 cursor-pointer">📊 View Co-Organizer Workload Balance (${sim.workload.length} Members)</summary>
+          <div class="overflow-x-auto mt-3">
+            <table class="w-full text-xs text-left bg-white rounded-lg overflow-hidden">
+              <thead class="bg-slate-50 text-slate-500 uppercase border-b">
+                <tr><th class="p-2">Member</th><th class="p-2">Email</th><th class="p-2">Morning Blocks</th><th class="p-2">Afternoon Blocks</th><th class="p-2">Total Slots</th><th class="p-2">Days Off</th></tr>
+              </thead>
+              <tbody class="divide-y">
+                ${sim.workload.map(w => `<tr><td class="p-2 font-bold">${w.name}</td><td class="p-2 text-slate-500">${w.email}</td><td class="p-2">${w.morning}</td><td class="p-2">${w.afternoon}</td><td class="p-2 font-bold text-[#D94E1F]">${w.slots}</td><td class="p-2 font-bold text-emerald-700">${w.off}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      `;
+    }
+
+    function buildOfficeRosterDocHtml() {
+      const sim = computeRosterSimulation();
+      const cfg = appData.config || {};
+      const hubLink = cfg.OFFICIAL_TEAMS_LINK || "Not Configured Yet";
+      const existingSlots = appData.slots || [];
+      const bookedLookup = {};
+      existingSlots.forEach(s => { if (s.Is_Booked === "YES") bookedLookup[`${s.Date_IST}|${s.Start_Time}|${s.Member_ID}`] = s; });
+
+      // Build detailed timetable rows
+      const detailRows = [];
+      sim.days.forEach(d => {
+        sim.morningSlots.forEach(tb => {
+          d.morningMembers.forEach(m => {
+            const bk = bookedLookup[`${d.date}|${tb.start}|${m.Member_ID}`];
+            detailRows.push({ date: d.date, block: "Morning", time: tb.label + " IST", member: m.Member_Name, email: m.Email || "-", room: m.room, status: bk ? `Booked: ${bk.Candidate_Name} (${bk.Proposal_ID} / ${bk.Guide_Name})` : "Available" });
+          });
+        });
+        sim.afternoonSlots.forEach(tb => {
+          d.afternoonMembers.forEach(m => {
+            const bk = bookedLookup[`${d.date}|${tb.start}|${m.Member_ID}`];
+            detailRows.push({ date: d.date, block: "Afternoon", time: tb.label + " IST", member: m.Member_Name, email: m.Email || "-", room: m.room, status: bk ? `Booked: ${bk.Candidate_Name} (${bk.Proposal_ID} / ${bk.Guide_Name})` : "Available" });
+          });
+        });
+      });
+
+      return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>KMC Manipal PhD Office Interview Roster - ${cfg.BATCH_NAME || '2026'}</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #1E293B; margin: 24px; font-size: 11pt; }
+    h1 { color: #D94E1F; font-size: 16pt; margin: 0 0 4px 0; }
+    h2 { color: #6B3E26; font-size: 12pt; margin: 18px 0 8px 0; border-bottom: 2px solid #D94E1F; padding-bottom: 3px; }
+    .meta { background: #FDFBF7; border: 1px solid #E2D9CE; padding: 10px 14px; font-size: 9.5pt; margin: 10px 0 16px 0; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9pt; }
+    th { background: #D94E1F; color: #FFFFFF; padding: 6px 8px; text-align: left; border: 1px solid #C84318; }
+    td { padding: 5px 8px; border: 1px solid #D6CFC7; vertical-align: top; }
+    tr:nth-child(even) td { background: #FAF7F2; }
+    .small { font-size: 8.5pt; color: #64748B; }
+    @media print { body { margin: 10mm; } h2 { page-break-after: avoid; } tr { page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <h1>Kasturba Medical College, Manipal (MAHE)</h1>
+  <div class="small"><b>PhD Admissions Office — Co-Organizer Interview Duty Roster &amp; Timetable (${cfg.BATCH_NAME || 'PhD MET 2026-27 Batch 2'})</b></div>
+  <div class="meta">
+    <b>Interview Dates:</b> ${sim.dates.join(", ")} &nbsp;|&nbsp;
+    <b>Slot Timing:</b> ${sim.sc.interviewMins} min Interview + ${sim.sc.breakMins} min Break<br/>
+    <b>Morning Block:</b> ${sim.sc.morningEnabled ? `${sim.sc.morningStart} – ${sim.sc.morningEnd} IST (${sim.mCount} Staff, ${sim.morningSlots.length} slots each)` : 'Disabled'} &nbsp;|&nbsp;
+    <b>Afternoon Block:</b> ${sim.sc.afternoonEnabled ? `${sim.sc.afternoonStart} – ${sim.sc.afternoonEnd} IST (${sim.aCount} Staff, ${sim.afternoonSlots.length} slots each)` : 'Disabled'}<br/>
+    <b>Official Teams Hub Link:</b> ${hubLink} &nbsp;|&nbsp;
+    <b>Total Capacity:</b> ${sim.totalSlots} Slots
+  </div>
+
+  <h2>1. Day-by-Day Co-Organizer Shift Roster</h2>
+  <table>
+    <thead><tr><th>Date (IST)</th><th>Morning Block</th><th>Afternoon Block</th><th>Full Day Off</th><th>Daily Slots</th></tr></thead>
+    <tbody>
+      ${sim.days.map(d => `
+        <tr>
+          <td><b>${d.date}</b></td>
+          <td>${d.morningMembers.map(m => `${m.Member_Name} (${m.room})`).join("<br/>") || "—"}</td>
+          <td>${d.afternoonMembers.map(m => `${m.Member_Name} (${m.room})`).join("<br/>") || "—"}</td>
+          <td>${d.offMembers.map(m => m.Member_Name).join(", ") || "None"}</td>
+          <td><b>${d.dayCap}</b></td>
+        </tr>
+      `).join("")}
+    </tbody>
+  </table>
+
+  <h2>2. Co-Organizer Workload Summary</h2>
+  <table>
+    <thead><tr><th>Co-Organizer Name</th><th>Official Outlook Email</th><th>Morning Shifts</th><th>Afternoon Shifts</th><th>Total Slots</th><th>Days Off</th></tr></thead>
+    <tbody>
+      ${sim.workload.map(w => `<tr><td><b>${w.name}</b></td><td>${w.email}</td><td>${w.morning}</td><td>${w.afternoon}</td><td><b>${w.slots}</b></td><td>${w.off}</td></tr>`).join("")}
+    </tbody>
+  </table>
+
+  <h2>3. Complete Time-Slot Timetable by Member &amp; Date (${detailRows.length} Slots)</h2>
+  <table>
+    <thead><tr><th>Date (IST)</th><th>Block</th><th>Time Slot</th><th>Co-Organizer Name</th><th>Breakout Room</th><th>Booking Status</th></tr></thead>
+    <tbody>
+      ${detailRows.map(r => `<tr><td>${r.date}</td><td>${r.block}</td><td><b>${r.time}</b></td><td><b>${r.member}</b></td><td>${r.room}</td><td>${r.status}</td></tr>`).join("")}
+    </tbody>
+  </table>
+</body>
+</html>`;
+    }
+
+    function printRosterPDF() {
+      const w = window.open("", "_blank");
+      if (!w) { showToast("Please allow pop-ups in your browser to Print / Save PDF.", true); return; }
+      w.document.open();
+      w.document.write(buildOfficeRosterDocHtml());
+      w.document.close();
+      w.focus();
+      setTimeout(() => w.print(), 350);
+    }
+
+    function downloadRosterWord() {
+      const htmlDoc = buildOfficeRosterDocHtml();
+      const blob = new Blob(["﻿", htmlDoc], { type: "application/msword" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "KMC_Manipal_PhD_Office_Roster_2026.doc";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Word Roster (.doc) downloaded!");
+    }
+
+    async function generateSlots() {
+      const inp = readSimulatorInputs();
+      if (!inp.datesCsv) { showToast("Enter at least one interview date.", true); return; }
+      if (!confirm("Save this simulated roster and rebuild all unbooked interview slots? (Already-booked interviews will NOT be deleted.)")) return;
+      showToast("Generating custom slots...");
+      const r = await apiCall("generateInterviewSlots", {
+        requesterRole: currentUser.role,
+        datesCsv: inp.datesCsv,
+        reportingDeadline: inp.reportingDeadline,
+        clearOldUnbooked: true,
+        slotConfig: inp.slotConfig
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      refreshData();
+    }
     async function randomizePasswords() { if(!confirm("Generate unique random 8-character passwords for ALL Guides and Candidates? (PhD Office staff passwords will NOT change.)")) return; showToast("Generating random passwords..."); const r = await apiCall("randomizeAllPasswords", { requesterRole: currentUser.role }); showToast(r.success ? r.message : r.error, !r.success); if(r.success) switchTab("users"); }
     async function saveGuideLimit(emp) { const r = await apiCall("updateGuidePrefLimit", { requesterRole: currentUser.role, requesterName: currentUser.name, employeeCode: emp, maxPrefOrder: document.getElementById("gl_"+emp).value }); showToast(r.success ? r.message : r.error, !r.success); }
     async function lockAllotment(mapId) { const r = await apiCall("lockFinalAllotment", { requesterRole: currentUser.role, mapId }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
