@@ -189,9 +189,9 @@
     }
 
     const DEFAULT_SLOT_CONFIG = {
-      morningEnabled: true, morningStart: "09:15", morningEnd: "12:30", morningCount: 3,
-      afternoonEnabled: true, afternoonStart: "14:00", afternoonEnd: "16:30", afternoonCount: 3,
-      interviewMins: 10, breakMins: 5, oneBlockPerDay: true
+      morningEnabled: true, morningStart: "09:15", morningEnd: "12:15", morningCount: 2,
+      afternoonEnabled: true, afternoonStart: "14:00", afternoonEnd: "16:00", afternoonCount: 2,
+      interviewMins: 10, breakMins: 5, maxShiftMins: 60, maxShiftsPerDay: 1
     };
     function getSlotConfig() {
       try {
@@ -241,6 +241,27 @@
       if (!currentUser) return false;
       if (currentUser.role === "SUPER_ADMIN") return true;
       return !!(currentUser.permissions && currentUser.permissions[powerKey]);
+    }
+
+    function isGuideSlotLocked() {
+      const lockStr = appData && appData.config && appData.config.GUIDE_SLOT_LOCK_DATE;
+      if (!lockStr) return false;
+      const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(lockStr).trim());
+      if (!m) return false;
+      const lockInt = Number(m[3] + m[2] + m[1]);
+      const now = new Date();
+      const todayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric" }).format(now).split("/");
+      const todayInt = Number(todayParts[2] + todayParts[1] + todayParts[0]);
+      return todayInt > lockInt;
+    }
+
+    function stepMaxShift(delta) {
+      const el = document.getElementById("simMaxShiftMins");
+      if (!el) return;
+      const cur = Number(el.value || 0);
+      const next = Math.max(0, Math.min(240, cur + delta));
+      el.value = next;
+      updateSlotPreview();
     }
 
     async function apiCall(action, payload = {}) {
@@ -833,7 +854,7 @@
               <div class="grid grid-cols-3 gap-2">
                 <div><label class="text-[10px] font-bold text-slate-500">Start (HH:MM)</label><input id="simMorningStart" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().morningStart}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
                 <div><label class="text-[10px] font-bold text-slate-500">End (HH:MM)</label><input id="simMorningEnd" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().morningEnd}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
-                <div><label class="text-[10px] font-bold text-slate-500">Staff Count</label><input id="simMorningCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().morningCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">Breakout Rooms</label><input id="simMorningCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().morningCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
               </div>
             </div>
 
@@ -846,16 +867,32 @@
               <div class="grid grid-cols-3 gap-2">
                 <div><label class="text-[10px] font-bold text-slate-500">Start (HH:MM)</label><input id="simAfternoonStart" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().afternoonStart}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
                 <div><label class="text-[10px] font-bold text-slate-500">End (HH:MM)</label><input id="simAfternoonEnd" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().afternoonEnd}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
-                <div><label class="text-[10px] font-bold text-slate-500">Staff Count</label><input id="simAfternoonCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().afternoonCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">Breakout Rooms</label><input id="simAfternoonCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().afternoonCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
               </div>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-              <input id="simOneBlock" onchange="updateSlotPreview()" type="checkbox" ${getSlotConfig().oneBlockPerDay ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F]" />
-              <span>Restrict each Co-Organizer to max 1 block per day (remaining staff rotate OFF each day)</span>
-            </label>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end text-xs">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Max Shift / Member (15-Min Increments • 0 = Full)</label>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="stepMaxShift(-15)" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold">-15m</button>
+                <input id="simMaxShiftMins" oninput="updateSlotPreview()" type="number" min="0" max="240" step="15" value="${getSlotConfig().maxShiftMins !== undefined ? getSlotConfig().maxShiftMins : 60}" class="w-full px-3 py-2 border rounded-xl font-bold text-center" />
+                <button type="button" onclick="stepMaxShift(15)" class="px-3 py-2 rounded-xl bg-[#D94E1F] hover:bg-[#B83E15] text-white font-extrabold">+15m</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Max Shifts / Member / Day (1 = 1 Shift, 2 = 2 Shifts)</label>
+              <input id="simMaxShiftsDay" oninput="updateSlotPreview()" type="number" min="1" max="6" value="${getSlotConfig().maxShiftsPerDay || 1}" class="w-full px-3 py-2 border rounded-xl font-bold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Guide Slot Lock Date (dd-mm-yyyy)</label>
+              <input id="guideLockDateInput" type="text" value="${cfg.GUIDE_SLOT_LOCK_DATE || '15-12-2026'}" placeholder="15-12-2026" class="w-full px-3 py-2 border rounded-xl font-semibold" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-500">Guides can pick &amp; modify slots until <b>${cfg.GUIDE_SLOT_LOCK_DATE || '15-12-2026'}</b> IST. After that, only PhD Office can alter schedules.</span>
             <div class="flex flex-wrap gap-2">
               ${can("generate_slots") ? `<button onclick="generateSlots()" class="btn-pill bg-[#D94E1F]">✅ Confirm &amp; Generate Final Slots</button>` : ''}
               ${can("export_office_roster") ? `<button onclick="printRosterPDF()" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Roster PDF</button><button onclick="downloadRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Roster Word (.doc)</button>` : ''}
@@ -871,39 +908,157 @@
         ${step1Html}
         ${step2Html}
         ${step3Html}
-        <!-- Step 4: Master Booked Interviews -->
-        <div class="card-warm p-6">
-          <h3 class="text-lg font-extrabold text-slate-800 mb-3">4. Master Booked Interviews (${booked.length})</h3>
+        <!-- Step 4: Master Day-Wise & Breakout-Room-Wise Schedule (Viewable by All Office Members) -->
+        ${renderMasterScheduleSection(slots, booked, rooms, officialLink)}
+      `;
+    }
+
+    let schedViewMode = "dayRoom"; // "dayRoom" | "mine" | "flat"
+    let schedFilterDate = "ALL";
+    let schedFilterRoom = "ALL";
+    let schedFilterMember = "ALL";
+
+    function setSchedView(mode) { schedViewMode = mode; renderActiveView(); }
+    function setSchedFilter(type, val) {
+      if (type === "date") schedFilterDate = val;
+      if (type === "room") schedFilterRoom = val;
+      if (type === "member") schedFilterMember = val;
+      renderActiveView();
+    }
+
+    function renderMasterScheduleSection(allSlots, bookedSlots, rooms, officialLink) {
+      const dates = [...new Set(allSlots.map(s => s.Date_IST).filter(Boolean))];
+      const roomNames = [...new Set(allSlots.map(s => s.Breakout_Room_Name).filter(Boolean))].sort();
+      const memberNames = [...new Set(allSlots.map(s => s.Member_Name).filter(Boolean))].sort();
+
+      // Match logged-in office member by Email or Name in Member_Rooms
+      const myEmail = String(currentUser.email || "").trim().toLowerCase();
+      const myName = String(currentUser.name || "").trim().toLowerCase();
+      const myRoomRec = (rooms || []).find(r =>
+        (myEmail && String(r.Email || "").trim().toLowerCase() === myEmail) ||
+        (myName && String(r.Member_Name || "").trim().toLowerCase() === myName)
+      );
+      const myMemberId = myRoomRec ? String(myRoomRec.Member_ID) : "";
+
+      let list = bookedSlots.slice();
+      if (schedViewMode === "mine") {
+        list = list.filter(b =>
+          (myMemberId && String(b.Member_ID) === myMemberId) ||
+          (myName && String(b.Member_Name || "").trim().toLowerCase() === myName)
+        );
+      }
+      if (schedFilterDate !== "ALL") list = list.filter(b => b.Date_IST === schedFilterDate);
+      if (schedFilterRoom !== "ALL") list = list.filter(b => b.Breakout_Room_Name === schedFilterRoom);
+      if (schedFilterMember !== "ALL") list = list.filter(b => b.Member_Name === schedFilterMember);
+
+      list.sort((a, b) => (a.Date_IST + a.Start_Time).localeCompare(b.Date_IST + b.Start_Time));
+
+      let bodyHtml = "";
+      if (schedViewMode === "dayRoom") {
+        // Group by Date -> Breakout Room
+        const grouped = {};
+        list.forEach(b => {
+          const k = `${b.Date_IST} • ${b.Breakout_Room_Name || 'Room'}`;
+          if (!grouped[k]) grouped[k] = { date: b.Date_IST, room: b.Breakout_Room_Name || 'Room', items: [] };
+          grouped[k].items.push(b);
+        });
+        const gArr = Object.values(grouped);
+        bodyHtml = gArr.length ? `<div class="space-y-4">${gArr.map(g => `
+          <div class="border border-[#EFE8DF] rounded-xl overflow-hidden">
+            <div class="bg-[#FDFBF7] px-4 py-2.5 border-b border-[#EFE8DF] flex flex-wrap items-center justify-between gap-2">
+              <div class="font-extrabold text-sm text-slate-800">📅 ${g.date} — <span class="text-[#D94E1F]">${g.room}</span></div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">${g.items.length} Interview(s)</span>
+                ${officialLink ? `<a href="${officialLink}" target="_blank" class="px-3 py-1 rounded-lg bg-[#4F46E5] text-white text-xs font-bold">🎥 Join Official Teams Hub</a>` : ''}
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left bg-white">
+                <thead class="text-slate-400 uppercase border-b"><tr><th class="p-2.5">Time (IST)</th><th class="p-2.5">Assigned Office Member</th><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal &amp; Guide</th><th class="p-2.5">Docs</th></tr></thead>
+                <tbody class="divide-y">
+                  ${g.items.map(b => `<tr>
+                    <td class="p-2.5 font-bold">${b.Start_Time} - ${b.End_Time}</td>
+                    <td class="p-2.5 font-semibold text-[#D94E1F]">${b.Member_Name}</td>
+                    <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})</td>
+                    <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
+                    <td class="p-2.5"><button onclick="openCandidateProfileModal('${b.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button></td>
+                  </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `).join("")}</div>` : `<div class="p-6 text-center text-slate-400 text-xs">No booked interviews match the selected filters yet.</div>`;
+      } else {
+        bodyHtml = `
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
-                <tr><th class="p-2.5">Date (IST)</th><th class="p-2.5">Time</th><th class="p-2.5">Co-Organizer & Room</th><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Official Hub</th></tr>
+                <tr><th class="p-2.5">Date (IST)</th><th class="p-2.5">Time</th><th class="p-2.5">Office Member &amp; Room</th><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal &amp; Guide</th><th class="p-2.5">Actions</th></tr>
               </thead>
               <tbody class="divide-y">
-                ${booked.length ? booked.map(b => `
+                ${list.length ? list.map(b => `
                   <tr>
                     <td class="p-2.5 font-bold">${b.Date_IST}</td>
                     <td class="p-2.5">${b.Start_Time} - ${b.End_Time}</td>
                     <td class="p-2.5 font-semibold text-[#D94E1F]">${b.Member_Name} (${b.Breakout_Room_Name || 'Room'})</td>
                     <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})</td>
-                    <td class="p-2.5">${b.Proposal_ID} • ${b.Guide_Name}</td>
-                    <td class="p-2.5">${officialLink ? `<a href="${officialLink}" target="_blank" class="text-[#4F46E5] font-bold underline">Join Hub</a>` : '<span class="text-slate-400">Set Link Above</span>'}</td>
+                    <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
+                    <td class="p-2.5 flex items-center gap-2">
+                      <button onclick="openCandidateProfileModal('${b.Application_Number}')" class="px-2 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>
+                      ${officialLink ? `<a href="${officialLink}" target="_blank" class="text-[#4F46E5] font-bold underline">Join Hub</a>` : ''}
+                    </td>
                   </tr>
-                `).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No interview slots booked by guides yet.</td></tr>`}
+                `).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">${schedViewMode === 'mine' ? 'No interviews currently allotted to your name/email. (Ensure your email matches your row in Member_Rooms.)' : 'No interview slots booked yet.'}</td></tr>`}
               </tbody>
             </table>
+          </div>`;
+      }
+
+      return `
+        <div class="card-warm p-6 space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">4. Master Interview Schedule (${list.length} Shown / ${bookedSlots.length} Total Booked)</h3>
+              <p class="text-xs text-slate-500">Viewable by all Office Members: filter by Day, Breakout Room, or switch to <b>My Allotted Interviews</b>.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="setSchedView('dayRoom')" class="pill-tab border ${schedViewMode==='dayRoom'?'active border-[#D94E1F]':'border-slate-200'}">🗓️ Day &amp; Room Wise</button>
+              <button onclick="setSchedView('mine')" class="pill-tab border ${schedViewMode==='mine'?'active border-[#D94E1F]':'border-slate-200'}">👤 My Allotted</button>
+              <button onclick="setSchedView('flat')" class="pill-tab border ${schedViewMode==='flat'?'active border-[#D94E1F]':'border-slate-200'}">📋 All List</button>
+            </div>
           </div>
-        </div>
-      `;
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <select onchange="setSchedFilter('date', this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
+              <option value="ALL">All Dates (${dates.length})</option>
+              ${dates.map(d => `<option value="${d}" ${schedFilterDate===d?'selected':''}>📅 ${d}</option>`).join("")}
+            </select>
+            <select onchange="setSchedFilter('room', this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
+              <option value="ALL">All Breakout Rooms (${roomNames.length})</option>
+              ${roomNames.map(r => `<option value="${r}" ${schedFilterRoom===r?'selected':''}>🚪 ${r}</option>`).join("")}
+            </select>
+            <select onchange="setSchedFilter('member', this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
+              <option value="ALL">All Office Members (${memberNames.length})</option>
+              ${memberNames.map(m => `<option value="${m}" ${schedFilterMember===m?'selected':''}>👤 ${m}</option>`).join("")}
+            </select>
+          </div>
+
+          ${bodyHtml}
+        </div>`;
     }
 
     function renderGuideApplicants() {
       const apps = appData.applications || [];
       return `
         <div class="card-warm p-6">
-          <div class="mb-4">
-            <h3 class="text-lg font-extrabold text-slate-800">My Eligible Applicants (Top ${appData.allowedPrefOrder} Preferences)</h3>
-            <p class="text-xs text-slate-500">Pick an available 10-minute interview slot separately for each candidate and topic.</p>
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">My Eligible Applicants (Top ${appData.allowedPrefOrder} Preferences)</h3>
+              <p class="text-xs text-slate-500">Pick or modify interview slots separately for each candidate and topic.</p>
+            </div>
+            ${isGuideSlotLocked()
+              ? `<span class="px-3 py-1 rounded-full bg-red-100 text-red-700 text-xs font-extrabold">🔒 Slot Modification Closed (${(appData.config && appData.config.GUIDE_SLOT_LOCK_DATE) || ''}) — Contact PhD Office</span>`
+              : `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">🔓 Modify Slots Until: ${(appData.config && appData.config.GUIDE_SLOT_LOCK_DATE) || 'Open'} IST</span>`}
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
@@ -918,7 +1073,7 @@
                     <td class="p-2.5 max-w-xs"><div class="font-bold">${a.Proposal_ID}</div><div class="text-[11px] text-slate-500 truncate">${a.Topic_Title}</div></td>
                     <td class="p-2.5 font-bold">${Number(a.MET_Marks_35 || 0).toFixed(2)}</td>
                     <td class="p-2.5">${a.Interview_Date ? `<span class="font-bold text-emerald-700">${a.Interview_Date}</span><div class="text-[10px]">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Booked</span>'}</td>
-                    <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1.5 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button><button onclick="openSlotPicker('${a.Map_ID}', '${a.Candidate_Name}', '${a.Proposal_ID}')" class="px-3 py-1.5 rounded-lg bg-[#D94E1F] text-white font-bold">📅 ${a.Interview_Date ? 'Change Slot' : 'Pick Slot'}</button></td>
+                    <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1.5 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>${isGuideSlotLocked() ? '<span class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 font-bold">🔒 Locked</span>' : `<button onclick="openSlotPicker('${a.Map_ID}', '${a.Candidate_Name}', '${a.Proposal_ID}')" class="px-3 py-1.5 rounded-lg bg-[#D94E1F] text-white font-bold">📅 ${a.Interview_Date ? 'Change Slot' : 'Pick Slot'}</button>`}</td>
                   </tr>
                 `).join("")}
               </tbody>
@@ -973,7 +1128,8 @@
               <div class="p-4 rounded-xl border border-[#EFE8DF] bg-[#FDFBF7] flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <div class="font-extrabold text-slate-800">${a.Candidate_Name} <span class="text-xs font-semibold text-slate-400">(${a.Application_Number})</span></div>
-                  <div class="text-xs text-slate-600 mt-0.5">Proposal <b>${a.Proposal_ID}</b> • ${a.Interview_Date} | ${a.Interview_Time} IST • <b>${a.Assigned_Observer}</b></div>
+                  <div class="text-xs text-slate-700 mt-0.5">Proposal <b>${a.Proposal_ID}</b> — ${a.Topic_Title || ''}</div>
+                  <div class="text-xs text-slate-600 mt-0.5">📅 <b>${a.Interview_Date}</b> | 🕒 <b>${a.Interview_Time} IST</b> • 🚪 <b>${a.Assigned_Observer}</b></div>
                   <div class="text-xs mt-1">Decision: <b class="text-[#D94E1F]">${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `• Total: <b>${a.Total_Marks_100}/100</b>` : ''}</div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -1447,18 +1603,20 @@
       return {
         datesCsv: (document.getElementById("slotDatesInput")?.value || "").trim(),
         reportingDeadline: (document.getElementById("deadlineInput")?.value || "30-12-2026").trim(),
+        guideSlotLockDate: (document.getElementById("guideLockDateInput")?.value || "15-12-2026").trim(),
         slotConfig: {
           morningEnabled: !!document.getElementById("simMorningOn")?.checked,
           morningStart: document.getElementById("simMorningStart")?.value || "09:15",
-          morningEnd: document.getElementById("simMorningEnd")?.value || "12:30",
+          morningEnd: document.getElementById("simMorningEnd")?.value || "12:15",
           morningCount: Number(document.getElementById("simMorningCount")?.value || 0),
           afternoonEnabled: !!document.getElementById("simAfternoonOn")?.checked,
           afternoonStart: document.getElementById("simAfternoonStart")?.value || "14:00",
-          afternoonEnd: document.getElementById("simAfternoonEnd")?.value || "16:30",
+          afternoonEnd: document.getElementById("simAfternoonEnd")?.value || "16:00",
           afternoonCount: Number(document.getElementById("simAfternoonCount")?.value || 0),
           interviewMins: Math.max(5, Number(document.getElementById("simIntMins")?.value || 10)),
           breakMins: Math.max(0, Number(document.getElementById("simBrkMins")?.value || 0)),
-          oneBlockPerDay: !!document.getElementById("simOneBlock")?.checked
+          maxShiftMins: Math.max(0, Number(document.getElementById("simMaxShiftMins")?.value ?? 60)),
+          maxShiftsPerDay: Math.max(1, Number(document.getElementById("simMaxShiftsDay")?.value || 1))
         }
       };
     }
@@ -1468,7 +1626,6 @@
       const sc = inp.slotConfig;
       const dates = inp.datesCsv.split(",").map(s => s.trim()).filter(Boolean);
       const members = (appData.memberRooms || []).filter(m => String(m.Active).toUpperCase() === "YES");
-      const n = members.length;
       const stepMins = sc.interviewMins + sc.breakMins;
 
       const parseHM = (str) => { const p = String(str || "09:15").split(":"); return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0); };
@@ -1479,53 +1636,77 @@
           const sH = String(Math.floor(cur / 60)).padStart(2, "0"), sM = String(cur % 60).padStart(2, "0");
           const eC = cur + sc.interviewMins;
           const eH = String(Math.floor(eC / 60)).padStart(2, "0"), eM = String(eC % 60).padStart(2, "0");
-          arr.push({ start: `${sH}:${sM}:00`, end: `${eH}:${eM}:00`, label: `${sH}:${sM} - ${eH}:${eM}` });
+          arr.push({ start: `${sH}:${sM}:00`, end: `${eH}:${eM}:00`, label: `${sH}:${sM} - ${eH}:${eM}`, shortStart: `${sH}:${sM}`, shortEnd: `${eH}:${eM}` });
           cur += stepMins;
         }
         return arr;
       };
+      const chunkShifts = (arr) => {
+        if (!arr.length) return [];
+        const perShift = sc.maxShiftMins > 0 ? Math.max(1, Math.floor(sc.maxShiftMins / stepMins)) : arr.length;
+        const chunks = [];
+        for (let i = 0; i < arr.length; i += perShift) chunks.push(arr.slice(i, i + perShift));
+        return chunks;
+      };
 
-      const morningSlots = sc.morningEnabled ? buildWin(sc.morningStart, sc.morningEnd) : [];
-      const afternoonSlots = sc.afternoonEnabled ? buildWin(sc.afternoonStart, sc.afternoonEnd) : [];
-      const mCount = sc.morningEnabled ? Math.min(Math.max(0, sc.morningCount), n) : 0;
-      const aCount = sc.afternoonEnabled
-        ? (sc.oneBlockPerDay ? Math.min(Math.max(0, sc.afternoonCount), Math.max(0, n - mCount)) : Math.min(Math.max(0, sc.afternoonCount), n))
-        : 0;
-      const offPerDay = sc.oneBlockPerDay ? Math.max(0, n - (mCount + aCount)) : 0;
+      const morningChunks = sc.morningEnabled ? chunkShifts(buildWin(sc.morningStart, sc.morningEnd)) : [];
+      const afternoonChunks = sc.afternoonEnabled ? chunkShifts(buildWin(sc.afternoonStart, sc.afternoonEnd)) : [];
+      const mRooms = sc.morningEnabled ? Math.max(0, sc.morningCount) : 0;
+      const aRooms = sc.afternoonEnabled ? Math.max(0, sc.afternoonCount) : 0;
 
       const workload = {};
-      members.forEach(m => workload[m.Member_ID] = { id: m.Member_ID, name: m.Member_Name, email: m.Email || "-", morning: 0, afternoon: 0, off: 0, slots: 0 });
+      members.forEach(m => workload[m.Member_ID] = { id: m.Member_ID, name: m.Member_Name, email: m.Email || "-", shifts: 0, slots: 0, mins: 0, daysOff: 0 });
+      const totalShiftsAssigned = {};
+      members.forEach(m => totalShiftsAssigned[m.Member_ID] = 0);
 
-      const days = dates.map((dStr, dayIdx) => {
-        const mList = [], aList = [];
-        if (n > 0) {
-          if (sc.oneBlockPerDay) {
-            const stepRot = offPerDay > 0 ? offPerDay : Math.max(1, mCount);
-            const startIdx = (n - ((dayIdx * stepRot) % n)) % n;
-            for (let i = 0; i < mCount; i++) mList.push({ ...members[(startIdx + i) % n], room: `Breakout Room ${i + 1}` });
-            for (let i = 0; i < aCount; i++) aList.push({ ...members[(startIdx + mCount + i) % n], room: `Breakout Room ${i + 1}` });
-          } else {
-            for (let i = 0; i < mCount; i++) mList.push({ ...members[((dayIdx * mCount) + i) % n], room: `Breakout Room ${i + 1}` });
-            for (let i = 0; i < aCount; i++) aList.push({ ...members[((dayIdx * aCount) + i) % n], room: `Breakout Room ${i + 1}` });
+      const days = dates.map((dStr) => {
+        const dayShiftsUsed = {};
+        members.forEach(m => dayShiftsUsed[m.Member_ID] = 0);
+        const shiftBlocks = [];
+        let dayCap = 0;
+        let unstaffedShifts = 0;
+
+        const processChunk = (blockLabel, chunk, roomCount) => {
+          const usedHere = new Set();
+          const assignments = [];
+          for (let rIdx = 0; rIdx < roomCount; rIdx++) {
+            const cands = members.filter(m => !usedHere.has(m.Member_ID) && dayShiftsUsed[m.Member_ID] < sc.maxShiftsPerDay)
+              .sort((a, b) => (dayShiftsUsed[a.Member_ID] - dayShiftsUsed[b.Member_ID]) || (totalShiftsAssigned[a.Member_ID] - totalShiftsAssigned[b.Member_ID]));
+            if (!cands.length) { unstaffedShifts++; break; }
+            const chosen = cands[0];
+            usedHere.add(chosen.Member_ID);
+            dayShiftsUsed[chosen.Member_ID]++;
+            totalShiftsAssigned[chosen.Member_ID]++;
+            workload[chosen.Member_ID].shifts++;
+            workload[chosen.Member_ID].slots += chunk.length;
+            workload[chosen.Member_ID].mins += chunk.length * stepMins;
+            dayCap += chunk.length;
+            assignments.push({ member: chosen, room: `Breakout Room ${rIdx + 1}` });
           }
-        }
-        const workingIds = new Set([...mList.map(x => x.Member_ID), ...aList.map(x => x.Member_ID)]);
-        const offList = members.filter(m => !workingIds.has(m.Member_ID));
+          shiftBlocks.push({
+            blockLabel,
+            timeRange: `${chunk[0].shortStart} – ${chunk[chunk.length - 1].shortEnd}`,
+            slots: chunk,
+            assignments
+          });
+        };
 
-        mList.forEach(x => { workload[x.Member_ID].morning++; workload[x.Member_ID].slots += morningSlots.length; });
-        aList.forEach(x => { workload[x.Member_ID].afternoon++; workload[x.Member_ID].slots += afternoonSlots.length; });
-        offList.forEach(x => { workload[x.Member_ID].off++; });
+        morningChunks.forEach(ch => processChunk("Morning", ch, mRooms));
+        afternoonChunks.forEach(ch => processChunk("Afternoon", ch, aRooms));
 
-        const dayCap = (mList.length * morningSlots.length) + (aList.length * afternoonSlots.length);
-        return { date: dStr, morningMembers: mList, afternoonMembers: aList, offMembers: offList, dayCap };
+        const offMembers = members.filter(m => dayShiftsUsed[m.Member_ID] === 0);
+        offMembers.forEach(m => workload[m.Member_ID].daysOff++);
+
+        return { date: dStr, shiftBlocks, offMembers, dayCap, unstaffedShifts };
       });
 
       const totalSlots = days.reduce((acc, d) => acc + d.dayCap, 0);
+      const totalUnstaffed = days.reduce((acc, d) => acc + d.unstaffedShifts, 0);
       const apps = appData.applications || [];
       const top3Demand = apps.filter(a => Number(a.Preference_Rank) <= 3).length;
       const top10Demand = apps.length;
 
-      return { inp, sc, dates, members, morningSlots, afternoonSlots, mCount, aCount, offPerDay, days, totalSlots, top3Demand, top10Demand, workload: Object.values(workload) };
+      return { inp, sc, dates, members, days, totalSlots, totalUnstaffed, top3Demand, top10Demand, workload: Object.values(workload) };
     }
 
     function updateSlotPreview() {
@@ -1542,17 +1723,16 @@
       const daySlots = sim.days[0] ? sim.days[0].dayCap : 0;
 
       box.innerHTML = `
-        <!-- Live Capacity & Feasibility Cards -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div class="p-3.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
             <div class="text-[10px] font-bold text-slate-400 uppercase">Simulated Capacity</div>
             <div class="text-xl font-extrabold text-slate-900 mt-0.5">${sim.totalSlots} Total Slots</div>
-            <div class="text-[11px] text-slate-500">${daySlots}/day (${sim.morningSlots.length} AM × ${sim.mCount} + ${sim.afternoonSlots.length} PM × ${sim.aCount})</div>
+            <div class="text-[11px] text-slate-500">~${daySlots} slots/day • Max ${sim.sc.maxShiftMins > 0 ? sim.sc.maxShiftMins + ' min/shift' : 'Full Block'} (${sim.sc.maxShiftsPerDay}/day)</div>
           </div>
           <div class="p-3.5 rounded-xl border ${diff3 >= 0 ? 'bg-emerald-50/60 border-emerald-200' : 'bg-red-50 border-red-200'}">
             <div class="text-[10px] font-bold uppercase ${diff3 >= 0 ? 'text-emerald-700' : 'text-red-700'}">Top 3 Prefs Feasibility (${sim.top3Demand} Matches)</div>
             <div class="text-lg font-extrabold mt-0.5 ${diff3 >= 0 ? 'text-emerald-800' : 'text-red-700'}">${diff3 >= 0 ? `✅ Feasible (+${diff3} buffer)` : `⚠️ Short by ${Math.abs(diff3)} slots`}</div>
-            <div class="text-[11px] text-slate-600">${sim.sc.oneBlockPerDay ? `${sim.mCount + sim.aCount} working/day • ${sim.offPerDay} off/day` : 'Double-block allowed'}</div>
+            <div class="text-[11px] text-slate-600">${sim.totalUnstaffed > 0 ? `Note: ${sim.totalUnstaffed} room-shift(s) unstaffed due to Max Shifts/Day cap` : 'All configured room-shifts staffed'}</div>
           </div>
           <div class="p-3.5 rounded-xl border ${diff10 >= 0 ? 'bg-sky-50/60 border-sky-200' : 'bg-amber-50 border-amber-200'}">
             <div class="text-[10px] font-bold uppercase ${diff10 >= 0 ? 'text-sky-700' : 'text-amber-700'}">Top 10 Prefs Feasibility (${sim.top10Demand} Matches)</div>
@@ -1561,36 +1741,40 @@
           </div>
         </div>
 
-        <!-- Day-by-Day Roster Preview -->
-        <div class="overflow-x-auto border border-[#EFE8DF] rounded-xl">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
-              <tr><th class="p-2.5">Date (IST)</th><th class="p-2.5">☀️ Morning (${sim.sc.morningEnabled ? `${sim.sc.morningStart}–${sim.sc.morningEnd}` : 'OFF'})</th><th class="p-2.5">🌤️ Afternoon (${sim.sc.afternoonEnabled ? `${sim.sc.afternoonStart}–${sim.sc.afternoonEnd}` : 'OFF'})</th><th class="p-2.5">🏖️ Day Off</th><th class="p-2.5">Slots</th></tr>
-            </thead>
-            <tbody class="divide-y bg-white">
-              ${sim.days.map(d => `
-                <tr>
-                  <td class="p-2.5 font-extrabold text-slate-800">${d.date}</td>
-                  <td class="p-2.5">${d.morningMembers.length ? d.morningMembers.map(m => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#D94E1F] font-semibold">${m.Member_Name} (${m.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400">None</span>'}</td>
-                  <td class="p-2.5">${d.afternoonMembers.length ? d.afternoonMembers.map(m => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 font-semibold">${m.Member_Name} (${m.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400">None</span>'}</td>
-                  <td class="p-2.5">${d.offMembers.length ? d.offMembers.map(m => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">${m.Member_Name}</span>`).join("") : '<span class="text-slate-400">None</span>'}</td>
-                  <td class="p-2.5 font-extrabold">${d.dayCap}</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
+        <!-- Hourly / Shift-by-Shift Roster Preview -->
+        <div class="space-y-3">
+          ${sim.days.map(d => `
+            <div class="border border-[#EFE8DF] rounded-xl overflow-hidden">
+              <div class="bg-[#FDFBF7] px-3.5 py-2 border-b border-[#EFE8DF] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-extrabold text-slate-800">📅 ${d.date} — ${d.dayCap} Slots</span>
+                <span class="text-[11px] text-emerald-700 font-semibold">Full Day Off: ${d.offMembers.length ? d.offMembers.map(m => m.Member_Name).join(", ") : "None (All active members scheduled)"}</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left bg-white">
+                  <thead class="text-slate-400 uppercase border-b"><tr><th class="p-2">Session</th><th class="p-2">Shift Window (IST)</th><th class="p-2">Assigned Office Members &amp; Breakout Rooms</th><th class="p-2">Slots</th></tr></thead>
+                  <tbody class="divide-y">
+                    ${d.shiftBlocks.map(sb => `<tr>
+                      <td class="p-2 font-bold text-slate-600">${sb.blockLabel}</td>
+                      <td class="p-2 font-bold">${sb.timeRange}</td>
+                      <td class="p-2">${sb.assignments.length ? sb.assignments.map(a => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#D94E1F] font-semibold">${a.member.Member_Name} (${a.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400 italic">No staff left under Max Shifts/Day cap</span>'}</td>
+                      <td class="p-2 font-bold">${sb.assignments.length * sb.slots.length}</td>
+                    </tr>`).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `).join("")}
         </div>
 
-        <!-- Per-Member Workload Fairness Summary -->
         <details class="border border-[#EFE8DF] rounded-xl p-3 bg-[#FDFBF7]">
           <summary class="text-xs font-extrabold text-slate-700 cursor-pointer">📊 View Co-Organizer Workload Balance (${sim.workload.length} Members)</summary>
           <div class="overflow-x-auto mt-3">
             <table class="w-full text-xs text-left bg-white rounded-lg overflow-hidden">
               <thead class="bg-slate-50 text-slate-500 uppercase border-b">
-                <tr><th class="p-2">Member</th><th class="p-2">Email</th><th class="p-2">Morning Blocks</th><th class="p-2">Afternoon Blocks</th><th class="p-2">Total Slots</th><th class="p-2">Days Off</th></tr>
+                <tr><th class="p-2">Member</th><th class="p-2">Email</th><th class="p-2">Total Shifts</th><th class="p-2">Total Hours</th><th class="p-2">Total Slots</th><th class="p-2">Days Off</th></tr>
               </thead>
               <tbody class="divide-y">
-                ${sim.workload.map(w => `<tr><td class="p-2 font-bold">${w.name}</td><td class="p-2 text-slate-500">${w.email}</td><td class="p-2">${w.morning}</td><td class="p-2">${w.afternoon}</td><td class="p-2 font-bold text-[#D94E1F]">${w.slots}</td><td class="p-2 font-bold text-emerald-700">${w.off}</td></tr>`).join("")}
+                ${sim.workload.map(w => `<tr><td class="p-2 font-bold">${w.name}</td><td class="p-2 text-slate-500">${w.email}</td><td class="p-2">${w.shifts}</td><td class="p-2 font-bold text-sky-700">${(w.mins/60).toFixed(2)} hrs</td><td class="p-2 font-bold text-[#D94E1F]">${w.slots}</td><td class="p-2 font-bold text-emerald-700">${w.daysOff}</td></tr>`).join("")}
               </tbody>
             </table>
           </div>
@@ -1606,19 +1790,18 @@
       const bookedLookup = {};
       existingSlots.forEach(s => { if (s.Is_Booked === "YES") bookedLookup[`${s.Date_IST}|${s.Start_Time}|${s.Member_ID}`] = s; });
 
-      // Build detailed timetable rows
       const detailRows = [];
       sim.days.forEach(d => {
-        sim.morningSlots.forEach(tb => {
-          d.morningMembers.forEach(m => {
-            const bk = bookedLookup[`${d.date}|${tb.start}|${m.Member_ID}`];
-            detailRows.push({ date: d.date, block: "Morning", time: tb.label + " IST", member: m.Member_Name, email: m.Email || "-", room: m.room, status: bk ? `Booked: ${bk.Candidate_Name} (${bk.Proposal_ID} / ${bk.Guide_Name})` : "Available" });
-          });
-        });
-        sim.afternoonSlots.forEach(tb => {
-          d.afternoonMembers.forEach(m => {
-            const bk = bookedLookup[`${d.date}|${tb.start}|${m.Member_ID}`];
-            detailRows.push({ date: d.date, block: "Afternoon", time: tb.label + " IST", member: m.Member_Name, email: m.Email || "-", room: m.room, status: bk ? `Booked: ${bk.Candidate_Name} (${bk.Proposal_ID} / ${bk.Guide_Name})` : "Available" });
+        d.shiftBlocks.forEach(sb => {
+          sb.slots.forEach(tb => {
+            sb.assignments.forEach(a => {
+              const bk = bookedLookup[`${d.date}|${tb.start}|${a.member.Member_ID}`];
+              detailRows.push({
+                date: d.date, block: sb.blockLabel, time: tb.label + " IST",
+                member: a.member.Member_Name, room: a.room,
+                status: bk ? `Booked: ${bk.Candidate_Name} (${bk.Proposal_ID} / ${bk.Guide_Name})` : "Available"
+              });
+            });
           });
         });
       });
@@ -1643,43 +1826,41 @@
 </head>
 <body>
   <h1>Kasturba Medical College, Manipal (MAHE)</h1>
-  <div class="small"><b>PhD Admissions Office — Co-Organizer Interview Duty Roster &amp; Timetable (${cfg.BATCH_NAME || 'PhD MET 2026-27 Batch 2'})</b></div>
+  <div class="small"><b>PhD Admissions Office — Hourly Co-Organizer Duty Roster &amp; Timetable (${cfg.BATCH_NAME || 'PhD MET 2026-27 Batch 2'})</b></div>
   <div class="meta">
     <b>Interview Dates:</b> ${sim.dates.join(", ")} &nbsp;|&nbsp;
-    <b>Slot Timing:</b> ${sim.sc.interviewMins} min Interview + ${sim.sc.breakMins} min Break<br/>
-    <b>Morning Block:</b> ${sim.sc.morningEnabled ? `${sim.sc.morningStart} – ${sim.sc.morningEnd} IST (${sim.mCount} Staff, ${sim.morningSlots.length} slots each)` : 'Disabled'} &nbsp;|&nbsp;
-    <b>Afternoon Block:</b> ${sim.sc.afternoonEnabled ? `${sim.sc.afternoonStart} – ${sim.sc.afternoonEnd} IST (${sim.aCount} Staff, ${sim.afternoonSlots.length} slots each)` : 'Disabled'}<br/>
+    <b>Slot Timing:</b> ${sim.sc.interviewMins}m Interview + ${sim.sc.breakMins}m Break &nbsp;|&nbsp;
+    <b>Max Shift:</b> ${sim.sc.maxShiftMins > 0 ? sim.sc.maxShiftMins + ' min' : 'Full Block'} (${sim.sc.maxShiftsPerDay} shift/day)<br/>
     <b>Official Teams Hub Link:</b> ${hubLink} &nbsp;|&nbsp;
     <b>Total Capacity:</b> ${sim.totalSlots} Slots
   </div>
 
-  <h2>1. Day-by-Day Co-Organizer Shift Roster</h2>
+  <h2>1. Day-by-Day Hourly Shift Roster</h2>
   <table>
-    <thead><tr><th>Date (IST)</th><th>Morning Block</th><th>Afternoon Block</th><th>Full Day Off</th><th>Daily Slots</th></tr></thead>
+    <thead><tr><th>Date (IST)</th><th>Session</th><th>Shift Window</th><th>Assigned Office Members &amp; Breakout Rooms</th></tr></thead>
     <tbody>
-      ${sim.days.map(d => `
+      ${sim.days.map(d => d.shiftBlocks.map(sb => `
         <tr>
           <td><b>${d.date}</b></td>
-          <td>${d.morningMembers.map(m => `${m.Member_Name} (${m.room})`).join("<br/>") || "—"}</td>
-          <td>${d.afternoonMembers.map(m => `${m.Member_Name} (${m.room})`).join("<br/>") || "—"}</td>
-          <td>${d.offMembers.map(m => m.Member_Name).join(", ") || "None"}</td>
-          <td><b>${d.dayCap}</b></td>
+          <td>${sb.blockLabel}</td>
+          <td><b>${sb.timeRange} IST</b></td>
+          <td>${sb.assignments.map(a => `${a.member.Member_Name} (${a.room})`).join(", ") || "—"}</td>
         </tr>
-      `).join("")}
+      `).join("")).join("")}
     </tbody>
   </table>
 
   <h2>2. Co-Organizer Workload Summary</h2>
   <table>
-    <thead><tr><th>Co-Organizer Name</th><th>Official Outlook Email</th><th>Morning Shifts</th><th>Afternoon Shifts</th><th>Total Slots</th><th>Days Off</th></tr></thead>
+    <thead><tr><th>Co-Organizer Name</th><th>Official Outlook Email</th><th>Total Shifts</th><th>Total Hours</th><th>Total Slots</th><th>Days Off</th></tr></thead>
     <tbody>
-      ${sim.workload.map(w => `<tr><td><b>${w.name}</b></td><td>${w.email}</td><td>${w.morning}</td><td>${w.afternoon}</td><td><b>${w.slots}</b></td><td>${w.off}</td></tr>`).join("")}
+      ${sim.workload.map(w => `<tr><td><b>${w.name}</b></td><td>${w.email}</td><td>${w.shifts}</td><td><b>${(w.mins/60).toFixed(2)} hrs</b></td><td><b>${w.slots}</b></td><td>${w.daysOff}</td></tr>`).join("")}
     </tbody>
   </table>
 
   <h2>3. Complete Time-Slot Timetable by Member &amp; Date (${detailRows.length} Slots)</h2>
   <table>
-    <thead><tr><th>Date (IST)</th><th>Block</th><th>Time Slot</th><th>Co-Organizer Name</th><th>Breakout Room</th><th>Booking Status</th></tr></thead>
+    <thead><tr><th>Date (IST)</th><th>Session</th><th>Time Slot</th><th>Co-Organizer Name</th><th>Breakout Room</th><th>Booking Status</th></tr></thead>
     <tbody>
       ${detailRows.map(r => `<tr><td>${r.date}</td><td>${r.block}</td><td><b>${r.time}</b></td><td><b>${r.member}</b></td><td>${r.room}</td><td>${r.status}</td></tr>`).join("")}
     </tbody>
@@ -1721,6 +1902,7 @@
         requesterRole: currentUser.role,
         datesCsv: inp.datesCsv,
         reportingDeadline: inp.reportingDeadline,
+        guideSlotLockDate: inp.guideSlotLockDate,
         clearOldUnbooked: true,
         slotConfig: inp.slotConfig
       });
@@ -1758,7 +1940,7 @@
           if (r.photoUrl) currentUser.photoUrl = r.photoUrl;
           sessionStorage.setItem("kmc_user", JSON.stringify(currentUser));
           updateTopAvatar();
-          renderActiveView();
+          refreshData();
         }
       };
 
@@ -1834,7 +2016,7 @@
       showToast(r.success ? "Mandatory/Optional field rules saved!" : r.error, !r.success);
       if (r.success) refreshData();
     }
-    async function changePass() { const r = await apiCall("changePassword", { userId: currentUser.userId, oldPassword: document.getElementById("oldPass").value, newPassword: document.getElementById("newPass").value }); showToast(r.success ? r.message : r.error, !r.success); }
+    async function changePass() { const r = await apiCall("changePassword", { userId: currentUser.userId, oldPassword: document.getElementById("oldPass").value, newPassword: document.getElementById("newPass").value }); showToast(r.success ? r.message : r.error, !r.success); if (r.success) refreshData(); }
     async function togglePortal(st) {
       const msg = st === "CLOSED" ? "SHUT DOWN the portal? Nobody except Super Admin will be able to log in or access data." : "REOPEN the portal for Guides, Candidates, and Staff?";
       if (!confirm(msg)) return;
