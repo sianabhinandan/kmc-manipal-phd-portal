@@ -519,7 +519,7 @@
                           <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name}</td>
                           <td class="p-2.5">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
                           <td class="p-2.5"><b>${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `<div class="text-[10px] text-emerald-700 font-bold">${a.Total_Marks_100}/100</div>` : ''}</td>
-                          <td class="p-2.5"><button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button></td>
+                          <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button><button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button></td>
                         </tr>
                       `).join("")}
                     </tbody>
@@ -530,6 +530,77 @@
           </div>
         </div>
       `;
+    }
+
+    function openCandidateProfileModal(appNo) {
+      const idStr = String(appNo).trim();
+      const allCands = [
+        ...(appData.candidates || []),
+        ...(appData.candidatesFT || []),
+        ...(appData.candidatesPT || [])
+      ];
+      const cand = allCands.find(c => String(c["Application Number"]).trim() === idStr) || {};
+      const docs = (appData.documents || []).filter(d => String(d.Application_Number).trim() === idStr);
+      const pt = (appData.ptCoGuides || []).find(p => String(p.Application_Number).trim() === idStr);
+      const apps = (appData.applications || []).filter(a => String(a.Application_Number).trim() === idStr);
+      const isPT = String(cand["Mode of PhD"] || (apps[0] && apps[0].Mode) || "").toLowerCase().includes("part");
+
+      openModal(`Candidate Profile — ${cand["Applicant Name"] || (apps[0] && apps[0].Candidate_Name) || idStr}`, `
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] grid grid-cols-2 gap-2">
+            <div><span class="text-slate-400">App No:</span> <b>${idStr}</b></div>
+            <div><span class="text-slate-400">Mode:</span> <b>${cand["Mode of PhD"] || (apps[0] && apps[0].Mode) || '-'}</b></div>
+            <div><span class="text-slate-400">Stream:</span> <b>${cand["PhD Stream"] || 'HEALTH SCIENCES'}</b></div>
+            <div><span class="text-slate-400">Domain:</span> <b>${cand["PHD Domain Category"] || '-'}</b></div>
+            <div><span class="text-slate-400">Email:</span> <b>${cand["Email"] || '-'}</b></div>
+            <div><span class="text-slate-400">Phone:</span> <b>${cand["Phone"] || '-'}</b></div>
+            <div><span class="text-slate-400">Exam:</span> <b>${cand["Exam Type"] || '-'} (${Number(cand["MET Marks (Out of 35)"] || (apps[0] && apps[0].MET_Marks_35) || 0).toFixed(2)} / 35)</b></div>
+            <div><span class="text-slate-400">Docs Status:</span> <b class="text-[#D94E1F]">${cand["Docs_Verified"] || 'Pending'}</b></div>
+            ${cand["Drive_Folder_URL"] ? `<div class="col-span-2 pt-1"><a href="${cand["Drive_Folder_URL"]}" target="_blank" class="text-sky-700 font-bold underline">📁 Open Candidate Google Drive Folder ↗</a></div>` : ''}
+          </div>
+
+          <div>
+            <div class="font-extrabold text-slate-800 mb-1.5">Uploaded Documents (${docs.length})</div>
+            <div class="divide-y border rounded-xl px-3 bg-white">
+              ${docs.length ? docs.map(d => `
+                <div class="py-2 flex items-center justify-between gap-2">
+                  <div><b>${d.Doc_Type}</b><div class="text-[10px] text-slate-400">${d.File_Name} • ${d.Uploaded_At}</div></div>
+                  <a href="${d.Drive_File_URL}" target="_blank" class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold shrink-0">View ↗</a>
+                </div>
+              `).join("") : `<div class="py-3 text-slate-400 text-center">No documents uploaded yet.</div>`}
+            </div>
+          </div>
+
+          ${isPT || pt ? `
+          <div>
+            <div class="font-extrabold text-slate-800 mb-1.5">Part-Time Eligibility & External Co-Guide</div>
+            ${pt ? `
+              <div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 grid grid-cols-2 gap-1.5">
+                <div><span class="text-slate-500">Organization:</span> <b>${pt.Current_Organization || '-'}</b></div>
+                <div><span class="text-slate-500">Employment:</span> <b>${pt.Employment_Type || '-'}</b></div>
+                <div><span class="text-slate-500">Perm Exp (Yrs):</span> <b>${pt.Years_Permanent_Exp || '-'}</b></div>
+                <div><span class="text-slate-500">In India:</span> <b>${pt.Working_In_India || '-'}</b></div>
+                <div><span class="text-slate-500">Co-Guide:</span> <b>${pt.CoGuide_Name || '-'}</b> (${pt.CoGuide_Qualification || '-'})</div>
+                <div><span class="text-slate-500">Co-Guide Org:</span> <b>${pt.CoGuide_Organization || '-'}</b> (Non-MAHE: ${pt.CoGuide_Is_Non_MAHE || '-'})</div>
+                <div><span class="text-slate-500">Co-Guide Email:</span> <b>${pt.CoGuide_Email || '-'}</b></div>
+                <div><span class="text-slate-500">Co-Guide Phone:</span> <b>${pt.CoGuide_Phone || '-'}</b></div>
+              </div>
+            ` : `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">Part-Time candidate has not submitted the External Co-Guide form yet.</div>`}
+          </div>` : ''}
+
+          <div>
+            <div class="font-extrabold text-slate-800 mb-1.5">Matched Proposals (${apps.length})</div>
+            <div class="space-y-1.5">
+              ${apps.map(a => `
+                <div class="p-2.5 rounded-lg bg-slate-50 border flex items-center justify-between gap-2">
+                  <div><b>P${a.Preference_Rank} • ${a.Proposal_ID}</b> (${a.Guide_Name})<div class="text-[10px] text-slate-500">${a.Interview_Date ? `${a.Interview_Date} ${a.Interview_Time}` : 'Not Scheduled'}</div></div>
+                  <span class="font-bold text-[#D94E1F]">${a.Guide_Decision || 'NOT INTERVIEWED'}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `);
     }
 
     function openAdminEditModal(mapId) {
@@ -706,7 +777,7 @@
                     <td class="p-2.5 max-w-xs"><div class="font-bold">${a.Proposal_ID}</div><div class="text-[11px] text-slate-500 truncate">${a.Topic_Title}</div></td>
                     <td class="p-2.5 font-bold">${Number(a.MET_Marks_35 || 0).toFixed(2)}</td>
                     <td class="p-2.5">${a.Interview_Date ? `<span class="font-bold text-emerald-700">${a.Interview_Date}</span><div class="text-[10px]">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Booked</span>'}</td>
-                    <td class="p-2.5"><button onclick="openSlotPicker('${a.Map_ID}', '${a.Candidate_Name}', '${a.Proposal_ID}')" class="px-3 py-1.5 rounded-lg bg-[#D94E1F] text-white font-bold">📅 ${a.Interview_Date ? 'Change Slot' : 'Pick Slot'}</button></td>
+                    <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1.5 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button><button onclick="openSlotPicker('${a.Map_ID}', '${a.Candidate_Name}', '${a.Proposal_ID}')" class="px-3 py-1.5 rounded-lg bg-[#D94E1F] text-white font-bold">📅 ${a.Interview_Date ? 'Change Slot' : 'Pick Slot'}</button></td>
                   </tr>
                 `).join("")}
               </tbody>
@@ -766,6 +837,7 @@
                 </div>
                 <div class="flex items-center gap-2">
                   ${(a.Teams_Meeting_Link || hubLink) ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="btn-pill bg-[#4F46E5]">🎥 Join Official Teams Hub</a>` : ''}
+                  <button onclick="openCandidateProfileModal('${a.Application_Number}')" class="btn-pill bg-[#0F766E]">👁️ Profile & Docs</button>
                   <button onclick="openEvalModal('${a.Map_ID}', '${a.Candidate_Name}', ${a.MET_Marks_35 || 0})" class="btn-pill bg-[#D94E1F]">📝 Enter Marks</button>
                 </div>
               </div>
@@ -979,7 +1051,7 @@
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Total / 100</th><th class="p-2.5">Decision</th><th class="p-2.5">Candidate Choice</th><th class="p-2.5">Lock</th></tr></thead>
               <tbody class="divide-y">
-                ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold">${a.Candidate_Name} (${a.Application_Number})</td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>`}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
+                ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="text-left text-sky-700 hover:underline">${a.Candidate_Name} (${a.Application_Number}) 👁️</button></td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>`}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
               </tbody>
             </table>
           </div>
