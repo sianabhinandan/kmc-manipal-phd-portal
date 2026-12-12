@@ -200,11 +200,56 @@
       } catch (e) { return { ...DEFAULT_SLOT_CONFIG }; }
     }
 
+    const POWER_CATALOG = [
+      { group: "Data, Drive & Exports", items: [
+        ["sync_match_data", "Run Sync & Match (Excel → Portal)"],
+        ["init_drive_folders", "Initialize Google Drive Folders"],
+        ["export_mahe_excel", "Export MAHE Excel Report (.xlsx)"]
+      ]},
+      { group: "Match Explorer & Candidate Data", items: [
+        ["view_match_explorer", "View Match Explorer (Guide/Topic/Candidate)"],
+        ["edit_match_records", "Edit Match Records (Slot/Status/Recording)"],
+        ["view_candidate_profiles", "View Candidate Profiles & Uploaded Docs"],
+        ["verify_candidate_docs", "Verify / Flag Candidate Documents"]
+      ]},
+      { group: "Teams Hub, Co-Organizers & Slots", items: [
+        ["view_master_schedule", "View Master Booked Interviews Schedule"],
+        ["manage_teams_link", "Edit 1 Official Microsoft Teams Hub Link"],
+        ["manage_coorganizers", "Add / Edit Co-Organizers & Breakout Rooms"],
+        ["generate_slots", "Use Slot Simulator & Generate/Rebuild Slots"],
+        ["book_alter_slots", "Book or Alter Candidate Interview Slots"],
+        ["export_office_roster", "Print PDF / Download Word Office Roster"]
+      ]},
+      { group: "Guides, Allotments & Queries", items: [
+        ["manage_guide_prefs", "Adjust Per-Guide Preference Limits (Top 3–10)"],
+        ["view_allotments", "View Allotments & Multi-Offer Conflicts"],
+        ["lock_final_allotments", "Lock Final Single-Proposal Allotments"],
+        ["answer_resolve_queries", "Answer & Resolve Helpdesk Queries"]
+      ]},
+      { group: "Users, Credentials & System Admin", items: [
+        ["view_user_credentials", "View People Directory & Passwords"],
+        ["add_office_staff", "Add New PhD Office Staff Accounts"],
+        ["randomize_passwords", "Randomize Passwords (Guides & Candidates)"],
+        ["send_bulk_credentials", "Send Bulk Credential Emails"],
+        ["configure_field_rules", "Configure Mandatory vs. Optional Fields"],
+        ["toggle_portal_shutdown", "Shut Down / Reopen Portal"],
+        ["archive_reset_session", "Archive & Reset for Next Session"]
+      ]}
+    ];
+
+    function can(powerKey) {
+      if (!currentUser) return false;
+      if (currentUser.role === "SUPER_ADMIN") return true;
+      return !!(currentUser.permissions && currentUser.permissions[powerKey]);
+    }
+
     async function apiCall(action, payload = {}) {
+      const enriched = { ...payload };
+      if (currentUser && !enriched.requesterId) enriched.requesterId = currentUser.userId;
       const res = await fetch(PORTAL_CONFIG.API_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ apiSecret: PORTAL_CONFIG.API_SECRET, action, payload })
+        body: JSON.stringify({ apiSecret: PORTAL_CONFIG.API_SECRET, action, payload: enriched })
       });
       return res.json();
     }
@@ -307,7 +352,21 @@
     }
 
     function renderNavTabs() {
-      const tabs = ROLE_TABS[currentUser.role] || [];
+      let tabs = [];
+      if (currentUser.role === "GUIDE" || currentUser.role === "CANDIDATE") {
+        tabs = ROLE_TABS[currentUser.role] || [];
+      } else {
+        tabs.push({ id: "overview", label: "🏠 Overview" });
+        if (can("view_match_explorer") || can("edit_match_records")) tabs.push({ id: "explorer", label: "🔍 Match Explorer" });
+        if (can("view_master_schedule") || can("manage_teams_link") || can("manage_coorganizers") || can("generate_slots") || can("export_office_roster")) {
+          tabs.push({ id: "slots", label: (can("manage_teams_link") || can("generate_slots")) ? "📅 Teams Hub & Slots" : "📅 Schedule" });
+        }
+        if (can("manage_guide_prefs")) tabs.push({ id: "guidePrefs", label: "🎯 Guide Prefs" });
+        if (can("view_allotments") || can("lock_final_allotments") || can("verify_candidate_docs")) tabs.push({ id: "allotments", label: "✅ Allotments & Docs" });
+        if (can("view_user_credentials") || can("add_office_staff") || can("randomize_passwords")) tabs.push({ id: "users", label: "👥 People & Powers" });
+        if (can("answer_resolve_queries")) tabs.push({ id: "queries", label: "💬 Queries" });
+        tabs.push({ id: "profile", label: "👤 Profile" });
+      }
       const html = tabs.map(t => `<button onclick="switchTab('${t.id}')" class="pill-tab ${activeTab === t.id ? 'active' : ''}">${t.label}</button>`).join("");
       document.getElementById("navTabs").innerHTML = html;
     }
@@ -319,6 +378,11 @@
       const res = await apiCall("getDashboardData", { userId: currentUser.userId, role: currentUser.role });
       if (!res.success) { showToast(res.error, true); if (String(res.error).includes("PORTAL_CLOSED")) logout(); return; }
       appData = res;
+      if (res.permissions && currentUser) {
+        currentUser.permissions = res.permissions;
+        sessionStorage.setItem("kmc_user", JSON.stringify(currentUser));
+        renderNavTabs();
+      }
       updateNotifUI();
       renderActiveView();
     }
@@ -345,7 +409,7 @@
       const el = document.getElementById("mainContent");
       if (activeTab === "overview") el.innerHTML = renderOverview();
       else if (activeTab === "explorer") el.innerHTML = renderMatchExplorer();
-      else if (activeTab === "slots") { el.innerHTML = renderSlotsAdmin(); if (currentUser.role === "SUPER_ADMIN") setTimeout(updateSlotPreview, 0); }
+      else if (activeTab === "slots") { el.innerHTML = renderSlotsAdmin(); if (can("generate_slots") || can("export_office_roster")) setTimeout(updateSlotPreview, 0); }
       else if (activeTab === "guidePrefs") el.innerHTML = renderGuidePrefs();
       else if (activeTab === "allotments") el.innerHTML = renderAllotments();
       else if (activeTab === "users") renderUsersView(el);
@@ -365,30 +429,17 @@
       const activeCoOrgs = (appData.memberRooms || []).filter(m => String(m.Active).toUpperCase() === "YES").length;
 
       let actionButtons = "";
-      if (currentUser.role === "SUPER_ADMIN") {
-        actionButtons = `
-          <button onclick="runSync()" class="btn-pill bg-[#5C3A21]">🔄 Sync & Match (Pref 1-10)</button>
-          <button onclick="runDriveInit()" class="btn-pill bg-[#0F766E]">📁 Init Drive Folders</button>
-          <button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 Teams Hub & Slots (${activeCoOrgs})</button>
-          <button onclick="exportMaheExcel()" class="btn-pill bg-[#D94E1F]">📊 Export MAHE Excel</button>
-          <button onclick="switchTab('guidePrefs')" class="btn-pill bg-[#0369A1]">🎯 Guide Pref Limits</button>
-          <button onclick="switchTab('allotments')" class="btn-pill bg-[#BE123C]">⚠️ Conflicts (${conflicts})</button>
-          <button onclick="refreshData()" class="btn-pill bg-[#7E22CE]">⚡ Refresh Data</button>
-        `;
-      } else if (currentUser.role === "COORDINATOR") {
-        actionButtons = `
-          <button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 View Master Schedule</button>
-          <button onclick="switchTab('explorer')" class="btn-pill bg-[#0369A1]">🔍 Match Explorer</button>
-          <button onclick="switchTab('allotments')" class="btn-pill bg-[#0F766E]">✅ Verify Candidate Docs</button>
-          <button onclick="exportMaheExcel()" class="btn-pill bg-[#D94E1F]">📊 Export MAHE Excel</button>
-          <button onclick="switchTab('queries')" class="btn-pill bg-[#5C3A21]">💬 Answer Queries</button>
-          <button onclick="refreshData()" class="btn-pill bg-[#7E22CE]">⚡ Refresh</button>
-        `;
-      } else if (currentUser.role === "OBSERVER") {
-        actionButtons = `
-          <button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 View Interview Schedule</button>
-          <button onclick="refreshData()" class="btn-pill bg-[#D94E1F]">⚡ Refresh</button>
-        `;
+      if (currentUser.role === "SUPER_ADMIN" || currentUser.role === "COORDINATOR" || currentUser.role === "OBSERVER") {
+        const btns = [];
+        if (can("sync_match_data")) btns.push(`<button onclick="runSync()" class="btn-pill bg-[#5C3A21]">🔄 Sync & Match (Pref 1-10)</button>`);
+        if (can("init_drive_folders")) btns.push(`<button onclick="runDriveInit()" class="btn-pill bg-[#0F766E]">📁 Init Drive Folders</button>`);
+        if (can("view_master_schedule") || can("generate_slots")) btns.push(`<button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 Schedule & Slots (${activeCoOrgs})</button>`);
+        if (can("export_mahe_excel")) btns.push(`<button onclick="exportMaheExcel()" class="btn-pill bg-[#D94E1F]">📊 Export MAHE Excel</button>`);
+        if (can("manage_guide_prefs")) btns.push(`<button onclick="switchTab('guidePrefs')" class="btn-pill bg-[#0369A1]">🎯 Guide Pref Limits</button>`);
+        if (can("view_allotments") || can("verify_candidate_docs")) btns.push(`<button onclick="switchTab('allotments')" class="btn-pill bg-[#BE123C]">⚠️ Allotments & Docs (${conflicts})</button>`);
+        if (can("view_user_credentials")) btns.push(`<button onclick="switchTab('users')" class="btn-pill bg-[#334155]">🔑 Manage User Powers</button>`);
+        btns.push(`<button onclick="refreshData()" class="btn-pill bg-[#7E22CE]">⚡ Refresh Data</button>`);
+        actionButtons = btns.join("");
       } else if (currentUser.role === "GUIDE") {
         actionButtons = `
           <button onclick="switchTab('applicants')" class="btn-pill bg-[#5C3A21]">📋 View Applicants (Top ${appData.allowedPrefOrder})</button>
@@ -544,7 +595,7 @@
                           <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name}</td>
                           <td class="p-2.5">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
                           <td class="p-2.5"><b>${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `<div class="text-[10px] text-emerald-700 font-bold">${a.Total_Marks_100}/100</div>` : ''}</td>
-                          <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>${currentUser.role === 'SUPER_ADMIN' ? `<button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button>` : ''}</td>
+                          <td class="p-2.5 flex gap-1.5">${can("view_candidate_profiles") ? `<button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>` : ''}${can("edit_match_records") ? `<button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button>` : ''}</td>
                         </tr>
                       `).join("")}
                     </tbody>
@@ -685,8 +736,7 @@
       const datesVal = cfg.INTERVIEW_DATES || "16-12-2026,17-12-2026,18-12-2026";
       const officialLink = cfg.OFFICIAL_TEAMS_LINK || "";
 
-      const isSuper = currentUser.role === "SUPER_ADMIN";
-      const adminSetupHtml = isSuper ? `
+      const step1Html = can("manage_teams_link") ? `
         <!-- Step 1: Single Official Teams Hub Link -->
         <div class="card-warm p-6 space-y-3 border-l-4 border-l-[#4F46E5]">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -701,6 +751,8 @@
           </div>
         </div>
 
+      ` : "";
+      const step2Html = can("manage_coorganizers") ? `
         <!-- Step 2: Co-Organizers & Breakout Rooms (8 or more) -->
         <div class="card-warm p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -736,6 +788,8 @@
           </div>
         </div>
 
+      ` : "";
+      const step3Html = (can("generate_slots") || can("export_office_roster")) ? `
         <!-- Step 3: Interactive Slot Simulator, Roster Builder & PDF/Word Export -->
         <div class="card-warm p-6 space-y-5 border-l-4 border-l-[#D94E1F]">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -803,9 +857,8 @@
               <span>Restrict each Co-Organizer to max 1 block per day (remaining staff rotate OFF each day)</span>
             </label>
             <div class="flex flex-wrap gap-2">
-              <button onclick="generateSlots()" class="btn-pill bg-[#D94E1F]">✅ Confirm &amp; Generate Final Slots</button>
-              <button onclick="printRosterPDF()" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Roster PDF</button>
-              <button onclick="downloadRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Roster Word (.doc)</button>
+              ${can("generate_slots") ? `<button onclick="generateSlots()" class="btn-pill bg-[#D94E1F]">✅ Confirm &amp; Generate Final Slots</button>` : ''}
+              ${can("export_office_roster") ? `<button onclick="printRosterPDF()" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Roster PDF</button><button onclick="downloadRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Roster Word (.doc)</button>` : ''}
             </div>
           </div>
 
@@ -815,8 +868,10 @@
 
       ` : "";
       return `
-        ${adminSetupHtml}
-        <!-- Step 4: Master Booked Interviews (View Only for Coordinator & Observer) -->
+        ${step1Html}
+        ${step2Html}
+        ${step3Html}
+        <!-- Step 4: Master Booked Interviews -->
         <div class="card-warm p-6">
           <h3 class="text-lg font-extrabold text-slate-800 mb-3">4. Master Booked Interviews (${booked.length})</h3>
           <div class="overflow-x-auto">
@@ -1137,7 +1192,7 @@
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Total / 100</th><th class="p-2.5">Decision</th><th class="p-2.5">Candidate Choice</th><th class="p-2.5">Lock</th></tr></thead>
               <tbody class="divide-y">
-                ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="text-left text-sky-700 hover:underline">${a.Candidate_Name} (${a.Application_Number}) 👁️</button></td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : (currentUser.role === 'SUPER_ADMIN' ? `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>` : '<span class="text-slate-400">Super Admin Only</span>')}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
+                ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="text-left text-sky-700 hover:underline">${a.Candidate_Name} (${a.Application_Number}) 👁️</button></td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : (can("lock_final_allotments") ? `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>` : '<span class="text-slate-400">No Lock Power</span>')}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1156,8 +1211,7 @@
                     <td class="p-2.5">${d.Doc_Type}</td>
                     <td class="p-2.5"><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View</a></td>
                     <td class="p-2.5 flex gap-1.5">
-                      <button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Verified')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓ Verify</button>
-                      <button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Incomplete')" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold">! Incomplete</button>
+                      ${can("verify_candidate_docs") ? `<button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Verified')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓ Verify</button><button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Incomplete')" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold">! Incomplete</button>` : '<span class="text-slate-400">View Only</span>'}
                     </td>
                   </tr>
                 `).join("") : `<tr><td colspan="5" class="p-5 text-center text-slate-400">No candidate documents uploaded yet.</td></tr>`}
@@ -1168,24 +1222,99 @@
       `;
     }
 
+    let cachedUsersList = [];
+
     async function renderUsersView(el) {
       el.innerHTML = `<div class="card-warm p-6 text-center text-sm text-slate-400">Loading user directory...</div>`;
       const res = await apiCall("getAllUsers", { requesterRole: currentUser.role });
-      if (!res.success) { el.innerHTML = res.error; return; }
+      if (!res.success) { el.innerHTML = `<div class="card-warm p-6 text-sm text-red-600 font-semibold">${res.error}</div>`; return; }
+      cachedUsersList = res.users || [];
+      const isSuper = currentUser.role === "SUPER_ADMIN";
       el.innerHTML = `
         <div class="card-warm p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div><h3 class="text-lg font-extrabold text-slate-800">People & Login Credentials (${res.users.length})</h3><p class="text-xs text-slate-500">Download Users_Auth from Google Sheets to run Outlook Mail Merge.</p></div>
-            ${currentUser.role === 'SUPER_ADMIN' ? `<div class="flex flex-wrap gap-2"><button onclick="openAddStaffModal()" class="btn-pill bg-[#0369A1]">➕ Add Office Staff</button><button onclick="randomizePasswords()" class="btn-pill bg-[#D94E1F]">🎲 Generate Random Passwords</button></div>` : ''}
+            <div><h3 class="text-lg font-extrabold text-slate-800">People, Credentials &amp; Individual Powers (${cachedUsersList.length})</h3><p class="text-xs text-slate-500">Click <b>🔑 Powers</b> next to any user to turn individual single powers ON or OFF anytime.</p></div>
+            <div class="flex flex-wrap gap-2">
+              ${can("add_office_staff") ? `<button onclick="openAddStaffModal()" class="btn-pill bg-[#0369A1]">➕ Add Office Staff</button>` : ''}
+              ${can("randomize_passwords") ? `<button onclick="randomizePasswords()" class="btn-pill bg-[#D94E1F]">🎲 Generate Random Passwords</button>` : ''}
+            </div>
           </div>
-          <div class="overflow-x-auto max-h-[60vh]">
+          <div class="overflow-x-auto max-h-[65vh]">
             <table class="w-full text-xs text-left">
-              <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b sticky top-0"><tr><th class="p-2.5">User ID</th><th class="p-2.5">Name</th><th class="p-2.5">Role</th><th class="p-2.5">Email (Username)</th><th class="p-2.5">Password</th><th class="p-2.5">Last Login (IST)</th></tr></thead>
-              <tbody class="divide-y">${res.users.map(u => `<tr><td class="p-2.5 font-bold">${u.User_ID}</td><td class="p-2.5">${u.Name}</td><td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold text-[10px]">${u.Role}</span></td><td class="p-2.5">${u.Email || '-'}</td><td class="p-2.5 font-mono font-bold text-[#D94E1F]">${u.Password}</td><td class="p-2.5 text-slate-400">${u.Last_Login || '-'}</td></tr>`).join("")}</tbody>
+              <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b sticky top-0">
+                <tr><th class="p-2.5">User ID</th><th class="p-2.5">Name</th><th class="p-2.5">Role</th><th class="p-2.5">Email (Username)</th><th class="p-2.5">Password</th><th class="p-2.5">Last Login (IST)</th>${isSuper ? '<th class="p-2.5">Individual Powers</th>' : ''}</tr>
+              </thead>
+              <tbody class="divide-y">
+                ${cachedUsersList.map(u => {
+                  const activeCnt = u.effectivePermissions ? Object.values(u.effectivePermissions).filter(Boolean).length : 0;
+                  return `<tr>
+                    <td class="p-2.5 font-bold">${u.User_ID}</td>
+                    <td class="p-2.5">${u.Name}</td>
+                    <td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold text-[10px]">${u.Role}</span></td>
+                    <td class="p-2.5">${u.Email || '-'}</td>
+                    <td class="p-2.5 font-mono font-bold text-[#D94E1F]">${u.Password}</td>
+                    <td class="p-2.5 text-slate-400">${u.Last_Login || '-'}</td>
+                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 24 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/24)</button>`}</td>` : ''}
+                  </tr>`;
+                }).join("")}
+              </tbody>
             </table>
           </div>
         </div>
       `;
+    }
+
+    function openUserPowersModal(targetUserId) {
+      const u = cachedUsersList.find(x => String(x.User_ID) === String(targetUserId));
+      if (!u) return;
+      const perms = u.effectivePermissions || {};
+      openModal(`Individual Powers — ${u.Name} (${u.Role})`, `
+        <div class="space-y-4 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+            <span class="text-slate-600">Toggle any single power <b>ON</b> or <b>OFF</b> for <b>${u.User_ID}</b>:</span>
+            <div class="flex gap-1.5">
+              <button onclick="setAllPowerCheckboxes(true)" class="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">All ON</button>
+              <button onclick="setAllPowerCheckboxes(false)" class="px-2 py-1 rounded-lg bg-red-100 text-red-700 font-bold">All OFF</button>
+            </div>
+          </div>
+
+          <div class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+            ${POWER_CATALOG.map(cat => `
+              <div class="border border-[#EFE8DF] rounded-xl p-3 bg-white space-y-2">
+                <div class="text-[11px] font-extrabold text-[#D94E1F] uppercase tracking-wider">${cat.group}</div>
+                <div class="grid grid-cols-1 gap-1.5">
+                  ${cat.items.map(([key, label]) => `
+                    <label class="flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-[#FDFBF7] cursor-pointer">
+                      <span class="font-semibold text-slate-700">${label}</span>
+                      <input id="pwr_${key}" type="checkbox" ${perms[key] ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F] shrink-0" />
+                    </label>
+                  `).join("")}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+
+          <button onclick="saveUserPowers('${u.User_ID}')" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-sm">💾 Save Individual Powers</button>
+        </div>
+      `);
+    }
+
+    function setAllPowerCheckboxes(state) {
+      POWER_CATALOG.forEach(cat => cat.items.forEach(([key]) => {
+        const el = document.getElementById("pwr_" + key);
+        if (el) el.checked = !!state;
+      }));
+    }
+
+    async function saveUserPowers(targetUserId) {
+      const updated = {};
+      POWER_CATALOG.forEach(cat => cat.items.forEach(([key]) => {
+        const el = document.getElementById("pwr_" + key);
+        updated[key] = el ? !!el.checked : false;
+      }));
+      const r = await apiCall("updateUserPermissions", { requesterRole: currentUser.role, targetUserId, permissions: updated });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); switchTab("users"); }
     }
 
     function renderQueries() {
@@ -1194,7 +1323,7 @@
         <div class="card-warm p-6 space-y-4">
           <h3 class="text-lg font-extrabold text-slate-800">Portal Queries & Helpdesk</h3>
           <div class="flex gap-2"><input id="qMsg" type="text" placeholder="Type your query..." class="flex-1 px-3 py-2 border rounded-xl text-sm" /><button onclick="postQuery()" class="btn-pill bg-[#D94E1F]">Send</button></div>
-          <div class="space-y-2 text-xs">${qs.slice().reverse().map(q => `<div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] flex items-start justify-between gap-3"><div><b>${q.Sender_Name} (${q.Sender_Role})</b> <span class="text-slate-400">• ${q.Timestamp} IST</span> ${q.Is_Resolved==='YES' ? '<span class="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Resolved</span>' : ''}<div class="mt-1 text-slate-700">${q.Message}</div></div>${q.Is_Resolved!=='YES' && (currentUser.role==='SUPER_ADMIN' || currentUser.role==='COORDINATOR' || currentUser.role==='GUIDE') ? `<button onclick="resolveQueryItem('${q.Query_ID}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] shrink-0">✓ Resolve</button>` : ''}</div>`).join("") || '<div class="text-slate-400">No queries yet.</div>'}</div>
+          <div class="space-y-2 text-xs">${qs.slice().reverse().map(q => `<div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] flex items-start justify-between gap-3"><div><b>${q.Sender_Name} (${q.Sender_Role})</b> <span class="text-slate-400">• ${q.Timestamp} IST</span> ${q.Is_Resolved==='YES' ? '<span class="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Resolved</span>' : ''}<div class="mt-1 text-slate-700">${q.Message}</div></div>${q.Is_Resolved!=='YES' && can("answer_resolve_queries") ? `<button onclick="resolveQueryItem('${q.Query_ID}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] shrink-0">✓ Resolve</button>` : ''}</div>`).join("") || '<div class="text-slate-400">No queries yet.</div>'}</div>
         </div>
       `;
     }
@@ -1202,7 +1331,8 @@
     function renderProfile() {
       const cfg = (appData && appData.config) || {};
       const isClosed = String(cfg.PORTAL_STATUS || "OPEN").toUpperCase() === "CLOSED";
-      const adminControls = currentUser.role === "SUPER_ADMIN" ? `
+      const hasAnySysPower = can("toggle_portal_shutdown") || can("archive_reset_session") || can("configure_field_rules");
+      const adminControls = hasAnySysPower ? `
         <div class="card-warm p-6 space-y-5 border-2 border-red-200 bg-red-50/30">
           <div>
             <h3 class="text-lg font-extrabold text-red-800">🔒 Super Admin: Portal Shutdown & Next Session Controls</h3>
@@ -1210,23 +1340,23 @@
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
+            ${can("toggle_portal_shutdown") ? `<div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
               <div class="font-extrabold text-sm text-slate-800">1. Shut Down / Reopen Portal</div>
               <p class="text-xs text-slate-500">Current Status: <b class="${isClosed ? 'text-red-600' : 'text-emerald-700'}">${isClosed ? 'CLOSED (Locked — Super Admin Only)' : 'OPEN (Accessible to All)'}</b></p>
               <button onclick="togglePortal('${isClosed ? 'OPEN' : 'CLOSED'}')" class="btn-pill ${isClosed ? 'bg-emerald-600' : 'bg-red-600'}">${isClosed ? '🔓 Reopen Portal for Users' : '🛑 Shut Down Portal Now'}</button>
-            </div>
+            </div>` : ''}
 
-            <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
+            ${can("archive_reset_session") ? `<div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
               <div class="font-extrabold text-sm text-slate-800">2. Archive & Start Next Session</div>
               <p class="text-xs text-slate-500">Auto-saves a full Drive backup of this sheet, clears old candidates/guides/slots, and keeps PhD Office staff & Co-Organizers ready.</p>
               <div class="flex gap-2">
                 <input id="newBatchInput" type="text" placeholder="e.g. PhD MET 2027-28 Batch 1" class="flex-1 px-3 py-1.5 border rounded-xl text-xs font-semibold" />
                 <button onclick="startNextSession()" class="btn-pill bg-[#5C3A21] shrink-0">📦 Archive & Reset</button>
               </div>
-            </div>
+            </div>` : ''}
           </div>
 
-          <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+          ${can("configure_field_rules") ? `<div class="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div class="font-extrabold text-sm text-slate-800">3. Configure Mandatory vs. Optional Portal Fields</div>
@@ -1256,7 +1386,7 @@
                 </label>
               `).join("")}
             </div>
-          </div>
+          </div>` : ''}
         </div>
       ` : "";
 
@@ -1692,7 +1822,7 @@
       if (r.success) { closeModal(); switchTab("users"); }
     }
     async function resolveQueryItem(queryId) {
-      const r = await apiCall("resolveQuery", { queryId });
+      const r = await apiCall("resolveQuery", { requesterRole: currentUser.role, queryId });
       showToast(r.success ? r.message : r.error, !r.success);
       if (r.success) refreshData();
     }
