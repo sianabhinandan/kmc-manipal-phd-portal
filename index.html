@@ -62,8 +62,9 @@
 
   <!-- ==================== MAIN APP SHELL ==================== -->
   <div id="appShell" class="hidden-el flex-1 flex flex-col">
-    <header class="bg-white border-b-2 border-[#D94E1F] sticky top-0 z-30">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <header class="bg-white border-b-2 border-[#D94E1F] sticky top-0 z-30 shadow-xs">
+      <!-- Row 1: Brand + Live IST Clock + Notifications + Profile + Sign Out -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 shrink-0">
           <div class="w-10 h-10 rounded-full bg-[#D94E1F] text-white flex items-center justify-center font-extrabold text-sm shadow-sm">KMC</div>
           <div class="leading-tight">
@@ -72,10 +73,8 @@
           </div>
         </div>
 
-        <nav id="navTabs" class="hidden md:flex items-center gap-1 overflow-x-auto"></nav>
-
         <div class="flex items-center gap-2.5 shrink-0">
-          <div class="hidden lg:block text-right pr-2 border-r border-slate-200">
+          <div class="hidden sm:block text-right pr-2.5 border-r border-slate-200">
             <div id="liveDateIST" class="text-[11px] font-bold text-slate-700">--</div>
             <div id="liveTimeIST" class="text-[10px] font-semibold text-[#D94E1F]">--:--:-- IST</div>
           </div>
@@ -88,7 +87,7 @@
           <button onclick="switchTab('profile')" class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#EFE8DF] bg-[#FDFBF7] hover:bg-[#FFF5EE] transition">
             <div id="avatarInitial" class="w-8 h-8 rounded-full bg-[#6B3E26] text-white font-bold text-xs flex items-center justify-center">U</div>
             <div class="text-left leading-tight hidden sm:block">
-              <div id="topUserName" class="text-xs font-bold text-slate-800 max-w-[130px] truncate">User</div>
+              <div id="topUserName" class="text-xs font-bold text-slate-800 max-w-[140px] truncate">User</div>
               <div id="topUserRole" class="text-[10px] font-bold text-[#D94E1F] uppercase">ROLE</div>
             </div>
           </button>
@@ -97,7 +96,10 @@
         </div>
       </div>
 
-      <nav id="mobileNavTabs" class="md:hidden flex items-center gap-1 px-3 py-2 overflow-x-auto border-t border-slate-100 bg-[#FDFBF7]"></nav>
+      <!-- Row 2: Clean Wrapped Navigation Bar (Zero Horizontal Scrollbar) -->
+      <div class="border-t border-[#F3ECE3] bg-[#FDFBF7]">
+        <nav id="navTabs" class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-center sm:justify-start gap-1.5"></nav>
+      </div>
     </header>
 
     <main id="mainContent" class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6"></main>
@@ -152,6 +154,17 @@
       t.textContent = msg;
       t.className = `fixed bottom-5 right-5 z-50 px-5 py-3 rounded-xl text-white text-sm font-semibold shadow-lg ${isErr ? 'bg-red-600' : 'bg-slate-900'}`;
       setTimeout(() => t.classList.add("hidden-el"), 3500);
+    }
+
+    const DEFAULT_FIELD_RULES = {
+      doc_cv: true, doc_scorecard: true, doc_pg_degree: true, doc_writeup: false,
+      doc_pt_noc: true, doc_pt_coguide: true, cand_phone: true, pt_coguide_form: true, eval_recording_url: false
+    };
+    function getFieldRules() {
+      try {
+        const raw = appData && appData.config && appData.config.FIELD_RULES;
+        return raw ? { ...DEFAULT_FIELD_RULES, ...JSON.parse(raw) } : { ...DEFAULT_FIELD_RULES };
+      } catch (e) { return { ...DEFAULT_FIELD_RULES }; }
     }
 
     async function apiCall(action, payload = {}) {
@@ -255,7 +268,6 @@
       const tabs = ROLE_TABS[currentUser.role] || [];
       const html = tabs.map(t => `<button onclick="switchTab('${t.id}')" class="pill-tab ${activeTab === t.id ? 'active' : ''}">${t.label}</button>`).join("");
       document.getElementById("navTabs").innerHTML = html;
-      document.getElementById("mobileNavTabs").innerHTML = html;
     }
 
     function switchTab(id) { activeTab = id; renderNavTabs(); renderActiveView(); }
@@ -263,7 +275,7 @@
     async function refreshData() {
       document.getElementById("mainContent").innerHTML = `<div class="card-warm p-10 text-center text-slate-500 font-semibold">Loading KMC Manipal Command Center...</div>`;
       const res = await apiCall("getDashboardData", { userId: currentUser.userId, role: currentUser.role });
-      if (!res.success) { showToast(res.error, true); return; }
+      if (!res.success) { showToast(res.error, true); if (String(res.error).includes("PORTAL_CLOSED")) logout(); return; }
       appData = res;
       updateNotifUI();
       renderActiveView();
@@ -339,7 +351,10 @@
       return `
         <div class="card-warm p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div class="max-w-md">
-            <div class="text-xs font-extrabold tracking-widest text-[#D94E1F] uppercase mb-1">PhD ADMISSIONS COMMAND CENTER</div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-xs font-extrabold tracking-widest text-[#D94E1F] uppercase">${cfg.BATCH_NAME || 'PhD MET 2026-27 Batch 2'}</span>
+              ${String(cfg.PORTAL_STATUS || 'OPEN').toUpperCase() === 'CLOSED' ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-extrabold">🔒 PORTAL SHUT DOWN</span>' : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">● LIVE</span>'}
+            </div>
             <h2 class="text-3xl font-extrabold text-slate-900">Welcome, ${currentUser.name}</h2>
             <p class="text-sm text-slate-500 mt-2">1 Official Microsoft Teams Hub with Breakout Rooms managed by KMC PhD Office Co-Organizers.</p>
           </div>
@@ -446,19 +461,24 @@
           </div>
         </div>
 
-        <!-- Step 3: Generate Interview Slots -->
+        <!-- Step 3: Dynamic Interview Dates & Slot Generator -->
         <div class="card-warm p-6 space-y-3">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h3 class="text-lg font-extrabold text-slate-800">3. Generate Interview Slots (23 Slots/Day per Active Co-Organizer)</h3>
-              <p class="text-xs text-slate-500">09:15–12:30 (13 slots) & 14:00–16:30 (10 slots) • 10 min interview + 5 min break.</p>
-            </div>
-            <div class="flex items-center gap-2">
-              <input id="slotDatesInput" type="text" value="${datesVal}" class="px-3 py-2 border rounded-xl text-xs font-semibold w-64" />
-              <button onclick="generateSlots()" class="btn-pill bg-[#D94E1F]">Generate Slots</button>
-            </div>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-800">3. Change Interview Dates & Rebuild Slots (23 Slots/Day per Co-Organizer)</h3>
+            <p class="text-xs text-slate-500">Update dates anytime (dd-mm-yyyy, comma-separated). Unbooked slots from old dates are automatically cleared so Guides only see the new dates.</p>
           </div>
-          <div class="text-xs font-semibold text-slate-600">Total Slots: <b>${slots.length}</b> • Booked: <b class="text-emerald-700">${booked.length}</b> • Available: <b class="text-[#D94E1F]">${slots.length - booked.length}</b></div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Interview Dates (dd-mm-yyyy)</label>
+              <input id="slotDatesInput" type="text" value="${datesVal}" class="w-full px-3 py-2 border rounded-xl text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">MAHE Reporting Deadline</label>
+              <input id="deadlineInput" type="text" value="${cfg.REPORTING_DEADLINE || '30-12-2026'}" class="w-full px-3 py-2 border rounded-xl text-xs font-semibold" />
+            </div>
+            <button onclick="generateSlots()" class="btn-pill bg-[#D94E1F] justify-center">🔄 Update Dates & Rebuild Slots</button>
+          </div>
+          <div class="text-xs font-semibold text-slate-600">Total Active Slots: <b>${slots.length}</b> • Booked: <b class="text-emerald-700">${booked.length}</b> • Available: <b class="text-[#D94E1F]">${slots.length - booked.length}</b></div>
         </div>
 
         <!-- Step 4: Master Booked Interviews -->
@@ -578,22 +598,57 @@
     }
 
     function openEvalModal(mapId, name, met) {
+      const metNum = Number(met || 0);
       openModal(`Evaluate — ${name}`, `
         <div class="space-y-3 text-sm">
-          <div class="p-2.5 rounded-xl bg-slate-50 text-xs">MET / Exempt Score: <b>${Number(met).toFixed(2)} / 35</b></div>
-          <input id="evDomain" type="number" step="0.5" min="0" max="35" placeholder="Domain Knowledge (out of 35)" class="w-full px-3 py-2 border rounded-xl" />
-          <input id="evIntent" type="number" step="0.5" min="0" max="30" placeholder="Intent / Approach to PhD (out of 30)" class="w-full px-3 py-2 border rounded-xl" />
-          <select id="evDec" class="w-full px-3 py-2 border rounded-xl font-semibold">
-            <option value="SELECTED">SELECTED (Max 1 per Proposal)</option><option value="WAITLISTED">WAITLISTED</option>
-            <option value="NOT SELECTED">NOT SELECTED</option><option value="ABSENT">ABSENT</option><option value="NOT INTERVIEWED">NOT INTERVIEWED</option>
-          </select>
-          <input id="evRec" type="url" placeholder="Teams Recording URL (Optional)" class="w-full px-3 py-2 border rounded-xl" />
+          <div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] flex items-center justify-between text-xs">
+            <span>MET / Exempt Score (Col K): <b>${metNum.toFixed(2)} / 35</b></span>
+            <span class="font-extrabold text-[#D94E1F] text-sm">Total: <span id="evTotalPreview">${metNum.toFixed(2)}</span> / 100</span>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Domain Knowledge (Col L • Max 35)</label>
+            <input id="evDomain" oninput="recalcEvalTotal(${metNum})" type="number" step="0.5" min="0" max="35" placeholder="0 to 35" class="w-full px-3 py-2 border rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Intent / Approach to PhD (Col M • Max 30)</label>
+            <input id="evIntent" oninput="recalcEvalTotal(${metNum})" type="number" step="0.5" min="0" max="30" placeholder="0 to 30" class="w-full px-3 py-2 border rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Selection Status (Col O • MAHE Valid Values)</label>
+            <select id="evDec" onchange="recalcEvalTotal(${metNum})" class="w-full px-3 py-2 border rounded-xl font-semibold">
+              <option value="SELECTED">SELECTED (Max 1 per Proposal)</option><option value="WAITLISTED">WAITLISTED</option>
+              <option value="NOT SELECTED">NOT SELECTED</option><option value="ABSENT">ABSENT</option><option value="NOT INTERVIEWED">NOT INTERVIEWED</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Teams Recording URL ${getFieldRules().eval_recording_url ? '<span class="text-red-600">(Mandatory)</span>' : '(Optional)'}</label>
+            <input id="evRec" type="url" placeholder="https://..." class="w-full px-3 py-2 border rounded-xl" />
+          </div>
           <button onclick="submitEval('${mapId}')" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold">Submit Final Marks</button>
         </div>
       `);
     }
+    function recalcEvalTotal(metNum) {
+      const dec = document.getElementById("evDec").value;
+      const dEl = document.getElementById("evDomain");
+      const iEl = document.getElementById("evIntent");
+      const pEl = document.getElementById("evTotalPreview");
+      if (dec === "ABSENT" || dec === "NOT INTERVIEWED") {
+        dEl.disabled = true; iEl.disabled = true; dEl.value = ""; iEl.value = "";
+        pEl.textContent = "N/A";
+      } else {
+        dEl.disabled = false; iEl.disabled = false;
+        const tot = metNum + (Number(dEl.value) || 0) + (Number(iEl.value) || 0);
+        pEl.textContent = tot.toFixed(2);
+      }
+    }
     async function submitEval(mapId) {
-      const res = await apiCall("submitEvaluation", { role: currentUser.role, userId: currentUser.userId, mapId, domainMarks: document.getElementById("evDomain").value, intentMarks: document.getElementById("evIntent").value, decision: document.getElementById("evDec").value, recordingUrl: document.getElementById("evRec").value });
+      const recUrl = document.getElementById("evRec").value.trim();
+      const decVal = document.getElementById("evDec").value;
+      if (getFieldRules().eval_recording_url && decVal !== "ABSENT" && decVal !== "NOT INTERVIEWED" && !recUrl) {
+        showToast("Teams Recording URL is marked Mandatory by the PhD Office.", true); return;
+      }
+      const res = await apiCall("submitEvaluation", { role: currentUser.role, userId: currentUser.userId, mapId, domainMarks: document.getElementById("evDomain").value, intentMarks: document.getElementById("evIntent").value, decision: decVal, recordingUrl: recUrl });
       showToast(res.success ? res.message : res.error, !res.success);
       if (res.success) { closeModal(); refreshData(); }
     }
@@ -626,20 +681,82 @@
 
     function renderCandidateDocs() {
       const docs = appData.documents || [];
-      return `
-        <div class="card-warm p-6 space-y-4">
-          <h3 class="text-lg font-extrabold text-slate-800">Upload Mandatory Documents</h3>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <select id="docType" class="px-3 py-2 border rounded-xl text-sm font-semibold">
-              <option>CV_Resume</option><option>MET_GATE_NET_Scorecard</option><option>PG_Degree_MarksCards</option>
-              <option>Research_Writeup</option><option>PT_NOC_Experience_2Yrs</option><option>PT_CoGuide_CV_Consent</option>
+      const rules = getFieldRules();
+      const pt = appData.ptCoGuide || {};
+      const isPT = String(currentUser.department || (appData.candidate && appData.candidate["Mode of PhD"]) || "").toLowerCase().includes("part");
+
+      const docItems = [
+        { key: "doc_cv", val: "CV_Resume", label: "CV / Resume" },
+        { key: "doc_scorecard", val: "MET_GATE_NET_Scorecard", label: "MET / GATE / NET Scorecard" },
+        { key: "doc_pg_degree", val: "PG_Degree_MarksCards", label: "PG Degree & Marks Cards" },
+        { key: "doc_writeup", val: "Research_Writeup", label: "Research Write-up" },
+        { key: "doc_pt_noc", val: "PT_NOC_Experience_2Yrs", label: "Part-Time: NOC & 2-Yr Permanent Exp Proof" },
+        { key: "doc_pt_coguide", val: "PT_CoGuide_CV_Consent", label: "Part-Time: External Co-Guide CV & Consent" }
+      ];
+
+      const ptFormHtml = `
+        <div class="card-warm p-6 space-y-4 border-l-4 border-l-[#0F766E]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">Part-Time Eligibility & External Co-Guide Form</h3>
+              <p class="text-xs text-slate-500">Required for Part-Time working professionals (≥2 yrs permanent full-time in India + non-MAHE external Co-Guide).</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${rules.pt_coguide_form ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'}">${rules.pt_coguide_form ? 'Mandatory for Part-Time' : 'Optional'}</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <input id="ptOrg" value="${pt.Current_Organization || ''}" placeholder="Current Organization" class="px-3 py-2 border rounded-xl" />
+            <select id="ptEmpType" class="px-3 py-2 border rounded-xl font-semibold">
+              <option value="Permanent Full-Time" ${pt.Employment_Type==='Permanent Full-Time'?'selected':''}>Permanent Full-Time</option>
+              <option value="Contract / Temporary" ${pt.Employment_Type==='Contract / Temporary'?'selected':''}>Contract / Temporary (Ineligible)</option>
+              <option value="Probation / Ad-Hoc" ${pt.Employment_Type==='Probation / Ad-Hoc'?'selected':''}>Probation / Ad-Hoc (Ineligible)</option>
             </select>
-            <input id="docFile" type="file" class="px-3 py-1.5 border rounded-xl text-xs" />
-            <button onclick="uploadDoc()" class="btn-pill bg-[#D94E1F] justify-center">⬆️ Upload to Drive</button>
+            <input id="ptExp" type="number" step="0.5" value="${pt.Years_Permanent_Exp || ''}" placeholder="Years of Permanent Exp (≥2)" class="px-3 py-2 border rounded-xl" />
+            <select id="ptIndia" class="px-3 py-2 border rounded-xl font-semibold">
+              <option value="Yes" ${pt.Working_In_India!=='No'?'selected':''}>Working in India: Yes</option>
+              <option value="No" ${pt.Working_In_India==='No'?'selected':''}>Working Abroad: No (Ineligible)</option>
+            </select>
+            <input id="ptCgName" value="${pt.CoGuide_Name || ''}" placeholder="External Co-Guide Full Name" class="px-3 py-2 border rounded-xl" />
+            <input id="ptCgDesig" value="${pt.CoGuide_Designation || ''}" placeholder="Co-Guide Designation" class="px-3 py-2 border rounded-xl" />
+            <input id="ptCgOrg" value="${pt.CoGuide_Organization || ''}" placeholder="Co-Guide Organization (Non-MAHE)" class="px-3 py-2 border rounded-xl" />
+            <select id="ptCgNonMahe" class="px-3 py-2 border rounded-xl font-semibold">
+              <option value="Yes" ${pt.CoGuide_Is_Non_MAHE!=='No'?'selected':''}>Non-MAHE Institution: Yes</option>
+              <option value="No" ${pt.CoGuide_Is_Non_MAHE==='No'?'selected':''}>MAHE Institution (Not Allowed as Primary Co-Guide)</option>
+            </select>
+            <input id="ptCgQual" value="${pt.CoGuide_Qualification || ''}" placeholder="Co-Guide Qualification (e.g. PhD / MD)" class="px-3 py-2 border rounded-xl" />
+            <input id="ptCgEmail" type="email" value="${pt.CoGuide_Email || ''}" placeholder="Co-Guide Email" class="px-3 py-2 border rounded-xl" />
+            <input id="ptCgPhone" value="${pt.CoGuide_Phone || ''}" placeholder="Co-Guide Phone" class="px-3 py-2 border rounded-xl" />
+            <button onclick="savePTCoGuideForm()" class="btn-pill bg-[#0F766E] justify-center">💾 Save PT Co-Guide Details</button>
           </div>
-          <div class="divide-y text-xs">
-            ${docs.map(d => `<div class="py-2 flex justify-between"><span><b>${d.Doc_Type}</b> — ${d.File_Name} (${d.Uploaded_At})</span><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View File</a></div>`).join("") || '<div class="text-slate-400 py-4">No documents uploaded yet.</div>'}
+          ${pt.Verification_Status ? `<div class="text-xs text-slate-500">Verification Status: <b class="text-[#D94E1F]">${pt.Verification_Status}</b></div>` : ''}
+        </div>
+      `;
+
+      return `
+        <div class="space-y-6">
+          <div class="card-warm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-lg font-extrabold text-slate-800">Document Vault</h3>
+              <span class="text-xs font-semibold text-slate-500">Verification: <b class="text-[#D94E1F]">${(appData.candidate && appData.candidate.Docs_Verified) || 'Pending'}</b></span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${docItems.map(item => `
+                <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${rules[item.key] ? 'bg-red-50 border-red-200 text-red-700' : 'bg-slate-50 border-slate-200 text-slate-500'}">
+                  ${item.label}: <b>${rules[item.key] ? 'Mandatory' : 'Optional'}</b>
+                </span>
+              `).join("")}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <select id="docType" class="px-3 py-2 border rounded-xl text-sm font-semibold">
+                ${docItems.map(item => `<option value="${item.val}">${item.label} (${rules[item.key] ? 'Mandatory' : 'Optional'})</option>`).join("")}
+              </select>
+              <input id="docFile" type="file" class="px-3 py-1.5 border rounded-xl text-xs" />
+              <button onclick="uploadDoc()" class="btn-pill bg-[#D94E1F] justify-center">⬆️ Upload to Drive</button>
+            </div>
+            <div class="divide-y text-xs">
+              ${docs.map(d => `<div class="py-2 flex justify-between"><span><b>${d.Doc_Type}</b> — ${d.File_Name} (${d.Uploaded_At})</span><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View File</a></div>`).join("") || '<div class="text-slate-400 py-4">No documents uploaded yet.</div>'}
+            </div>
           </div>
+          ${isPT ? ptFormHtml : `<details class="card-warm p-4"><summary class="text-xs font-bold text-slate-500 cursor-pointer">Part-Time Candidate? Click to expand External Co-Guide Form</summary><div class="mt-4">${ptFormHtml}</div></details>`}
         </div>
       `;
     }
@@ -674,7 +791,7 @@
     }
 
     function renderAllotments() {
-      const list = (appData.applications || []).filter(a => a.Guide_Decision === "SELECTED" || a.Guide_Decision === "WAITLISTED");
+      const list = (appData.applications || []).filter(a => a.Guide_Decision === "SELECTED" || a.Guide_Decision === "WAITLISTED").sort((a, b) => Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0));
       return `
         <div class="card-warm p-6">
           <h3 class="text-lg font-extrabold text-slate-800 mb-3">Final Single-Proposal Allotments & Conflict Lock</h3>
@@ -683,6 +800,29 @@
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Total / 100</th><th class="p-2.5">Decision</th><th class="p-2.5">Candidate Choice</th><th class="p-2.5">Lock</th></tr></thead>
               <tbody class="divide-y">
                 ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold">${a.Candidate_Name} (${a.Application_Number})</td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>`}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card-warm p-6 mt-6">
+          <h3 class="text-lg font-extrabold text-slate-800 mb-3">Candidate Uploaded Documents & Verification (${(appData.documents || []).length})</h3>
+          <div class="overflow-x-auto max-h-[50vh]">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b sticky top-0"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Mode</th><th class="p-2.5">Document</th><th class="p-2.5">File</th><th class="p-2.5">Verify Candidate Docs</th></tr></thead>
+              <tbody class="divide-y">
+                ${(appData.documents || []).length ? (appData.documents || []).map(d => `
+                  <tr>
+                    <td class="p-2.5 font-bold">${d.Candidate_Name} (${d.Application_Number})</td>
+                    <td class="p-2.5">${d.Mode}</td>
+                    <td class="p-2.5">${d.Doc_Type}</td>
+                    <td class="p-2.5"><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View</a></td>
+                    <td class="p-2.5 flex gap-1.5">
+                      <button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Verified')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓ Verify</button>
+                      <button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Incomplete')" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold">! Incomplete</button>
+                    </td>
+                  </tr>
+                `).join("") : `<tr><td colspan="5" class="p-5 text-center text-slate-400">No candidate documents uploaded yet.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -698,6 +838,7 @@
         <div class="card-warm p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div><h3 class="text-lg font-extrabold text-slate-800">People & Login Credentials (${res.users.length})</h3><p class="text-xs text-slate-500">Download Users_Auth from Google Sheets to run Outlook Mail Merge.</p></div>
+            ${currentUser.role === 'SUPER_ADMIN' ? `<div class="flex flex-wrap gap-2"><button onclick="openAddStaffModal()" class="btn-pill bg-[#0369A1]">➕ Add Office Staff</button><button onclick="randomizePasswords()" class="btn-pill bg-[#D94E1F]">🎲 Generate Random Passwords</button></div>` : ''}
           </div>
           <div class="overflow-x-auto max-h-[60vh]">
             <table class="w-full text-xs text-left">
@@ -715,27 +856,86 @@
         <div class="card-warm p-6 space-y-4">
           <h3 class="text-lg font-extrabold text-slate-800">Portal Queries & Helpdesk</h3>
           <div class="flex gap-2"><input id="qMsg" type="text" placeholder="Type your query..." class="flex-1 px-3 py-2 border rounded-xl text-sm" /><button onclick="postQuery()" class="btn-pill bg-[#D94E1F]">Send</button></div>
-          <div class="space-y-2 text-xs">${qs.slice().reverse().map(q => `<div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]"><b>${q.Sender_Name} (${q.Sender_Role})</b> <span class="text-slate-400">• ${q.Timestamp} IST</span><div class="mt-1 text-slate-700">${q.Message}</div></div>`).join("") || '<div class="text-slate-400">No queries yet.</div>'}</div>
+          <div class="space-y-2 text-xs">${qs.slice().reverse().map(q => `<div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] flex items-start justify-between gap-3"><div><b>${q.Sender_Name} (${q.Sender_Role})</b> <span class="text-slate-400">• ${q.Timestamp} IST</span> ${q.Is_Resolved==='YES' ? '<span class="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Resolved</span>' : ''}<div class="mt-1 text-slate-700">${q.Message}</div></div>${q.Is_Resolved!=='YES' && (currentUser.role==='SUPER_ADMIN' || currentUser.role==='COORDINATOR' || currentUser.role==='GUIDE') ? `<button onclick="resolveQueryItem('${q.Query_ID}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] shrink-0">✓ Resolve</button>` : ''}</div>`).join("") || '<div class="text-slate-400">No queries yet.</div>'}</div>
         </div>
       `;
     }
 
     function renderProfile() {
+      const cfg = (appData && appData.config) || {};
+      const isClosed = String(cfg.PORTAL_STATUS || "OPEN").toUpperCase() === "CLOSED";
+      const adminControls = currentUser.role === "SUPER_ADMIN" ? `
+        <div class="card-warm p-6 space-y-5 border-2 border-red-200 bg-red-50/30">
+          <div>
+            <h3 class="text-lg font-extrabold text-red-800">🔒 Super Admin: Portal Shutdown & Next Session Controls</h3>
+            <p class="text-xs text-slate-600 mt-1">Manage portal access after admissions conclude, or archive this cycle and reset for the next MAHE PhD batch.</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
+              <div class="font-extrabold text-sm text-slate-800">1. Shut Down / Reopen Portal</div>
+              <p class="text-xs text-slate-500">Current Status: <b class="${isClosed ? 'text-red-600' : 'text-emerald-700'}">${isClosed ? 'CLOSED (Locked — Super Admin Only)' : 'OPEN (Accessible to All)'}</b></p>
+              <button onclick="togglePortal('${isClosed ? 'OPEN' : 'CLOSED'}')" class="btn-pill ${isClosed ? 'bg-emerald-600' : 'bg-red-600'}">${isClosed ? '🔓 Reopen Portal for Users' : '🛑 Shut Down Portal Now'}</button>
+            </div>
+
+            <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
+              <div class="font-extrabold text-sm text-slate-800">2. Archive & Start Next Session</div>
+              <p class="text-xs text-slate-500">Auto-saves a full Drive backup of this sheet, clears old candidates/guides/slots, and keeps PhD Office staff & Co-Organizers ready.</p>
+              <div class="flex gap-2">
+                <input id="newBatchInput" type="text" placeholder="e.g. PhD MET 2027-28 Batch 1" class="flex-1 px-3 py-1.5 border rounded-xl text-xs font-semibold" />
+                <button onclick="startNextSession()" class="btn-pill bg-[#5C3A21] shrink-0">📦 Archive & Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-extrabold text-sm text-slate-800">3. Configure Mandatory vs. Optional Portal Fields</div>
+                <p class="text-xs text-slate-500">Checked = <b>Mandatory</b> • Unchecked = <b>Optional</b>. Updates Candidate & Guide screens immediately.</p>
+              </div>
+              <button onclick="saveFieldRules()" class="btn-pill bg-[#0369A1]">💾 Save Field Rules</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+              ${[
+                ["doc_cv", "Doc: CV / Resume"],
+                ["doc_scorecard", "Doc: MET / GATE / NET Card"],
+                ["doc_pg_degree", "Doc: PG Degree & Marks"],
+                ["doc_writeup", "Doc: Research Write-up"],
+                ["doc_pt_noc", "Doc: PT NOC & 2-Yr Exp"],
+                ["doc_pt_coguide", "Doc: PT Co-Guide Consent"],
+                ["cand_phone", "Profile: Candidate Phone"],
+                ["pt_coguide_form", "Form: PT External Co-Guide"],
+                ["eval_recording_url", "Guide Eval: Teams Recording URL"]
+              ].map(([k, lbl]) => `
+                <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-100 bg-[#FDFBF7] cursor-pointer">
+                  <input id="fr_${k}" type="checkbox" ${getFieldRules()[k] ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F]" />
+                  <span class="font-semibold text-slate-700">${lbl}</span>
+                </label>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      ` : "";
+
       return `
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div class="card-warm p-6 space-y-3">
-            <h3 class="text-lg font-extrabold text-slate-800">My Profile</h3>
-            <div class="text-xs text-slate-500">User ID: <b>${currentUser.userId}</b> • Email: <b>${currentUser.email || '-'}</b></div>
-            <input id="profPhone" value="${currentUser.phone || ''}" placeholder="Phone Number" class="w-full px-3 py-2 border rounded-xl text-sm" />
-            <input id="profDept" value="${currentUser.department || ''}" placeholder="Department / Mode" class="w-full px-3 py-2 border rounded-xl text-sm" />
-            <button onclick="saveProfile()" class="btn-pill bg-[#0F766E]">Save Profile</button>
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="card-warm p-6 space-y-3">
+              <h3 class="text-lg font-extrabold text-slate-800">My Profile</h3>
+              <div class="text-xs text-slate-500">User ID: <b>${currentUser.userId}</b> • Email: <b>${currentUser.email || '-'}</b></div>
+              <input id="profPhone" value="${currentUser.phone || ''}" placeholder="Phone Number" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              <input id="profDept" value="${currentUser.department || ''}" placeholder="Department / Mode" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              <button onclick="saveProfile()" class="btn-pill bg-[#0F766E]">Save Profile</button>
+            </div>
+            <div class="card-warm p-6 space-y-3">
+              <h3 class="text-lg font-extrabold text-slate-800">Change Password</h3>
+              <input id="oldPass" type="password" placeholder="Current Password" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              <input id="newPass" type="password" placeholder="New Password" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              <button onclick="changePass()" class="btn-pill bg-[#D94E1F]">Update Password</button>
+            </div>
           </div>
-          <div class="card-warm p-6 space-y-3">
-            <h3 class="text-lg font-extrabold text-slate-800">Change Password</h3>
-            <input id="oldPass" type="password" placeholder="Current Password" class="w-full px-3 py-2 border rounded-xl text-sm" />
-            <input id="newPass" type="password" placeholder="New Password" class="w-full px-3 py-2 border rounded-xl text-sm" />
-            <button onclick="changePass()" class="btn-pill bg-[#D94E1F]">Update Password</button>
-          </div>
+          ${adminControls}
         </div>
       `;
     }
@@ -745,13 +945,100 @@
     async function saveOfficialLink() { const r = await apiCall("saveOfficialTeamsLink", { requesterRole: currentUser.role, teamsLink: document.getElementById("officialTeamsInput").value }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function addNewCoOrg() { const r = await apiCall("addCoOrganizer", { requesterRole: currentUser.role }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function saveCoOrg(id) { const r = await apiCall("updateCoOrganizer", { requesterRole: currentUser.role, memberId: id, memberName: document.getElementById("mName_"+id).value, email: document.getElementById("mEmail_"+id).value, roomName: document.getElementById("mRoom_"+id).value, active: document.getElementById("mAct_"+id).value }); showToast(r.success ? r.message : r.error, !r.success); }
-    async function generateSlots() { const r = await apiCall("generateInterviewSlots", { requesterRole: currentUser.role, datesCsv: document.getElementById("slotDatesInput").value }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
+    async function generateSlots() { const r = await apiCall("generateInterviewSlots", { requesterRole: currentUser.role, datesCsv: document.getElementById("slotDatesInput").value, reportingDeadline: document.getElementById("deadlineInput").value, clearOldUnbooked: true }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
+    async function randomizePasswords() { if(!confirm("Generate unique random 8-character passwords for ALL Guides and Candidates? (PhD Office staff passwords will NOT change.)")) return; showToast("Generating random passwords..."); const r = await apiCall("randomizeAllPasswords", { requesterRole: currentUser.role }); showToast(r.success ? r.message : r.error, !r.success); if(r.success) switchTab("users"); }
     async function saveGuideLimit(emp) { const r = await apiCall("updateGuidePrefLimit", { requesterRole: currentUser.role, requesterName: currentUser.name, employeeCode: emp, maxPrefOrder: document.getElementById("gl_"+emp).value }); showToast(r.success ? r.message : r.error, !r.success); }
     async function lockAllotment(mapId) { const r = await apiCall("lockFinalAllotment", { requesterRole: currentUser.role, mapId }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function acceptOffer(mapId) { const r = await apiCall("candidateAcceptOffer", { userId: currentUser.userId, mapId }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function postQuery() { const msg = document.getElementById("qMsg").value; if(!msg) return; const r = await apiCall("postQuery", { appNo: currentUser.userId, senderId: currentUser.userId, senderName: currentUser.name, senderRole: currentUser.role, targetRole: "OFFICE", message: msg }); showToast(r.success ? "Query sent" : r.error, !r.success); refreshData(); }
-    async function saveProfile() { const r = await apiCall("updateProfile", { userId: currentUser.userId, phone: document.getElementById("profPhone").value, department: document.getElementById("profDept").value }); showToast(r.success ? r.message : r.error, !r.success); }
+    async function saveProfile() {
+      const ph = document.getElementById("profPhone").value.trim();
+      if (currentUser.role === "CANDIDATE" && getFieldRules().cand_phone && !ph) { showToast("Phone Number is marked Mandatory by the PhD Office.", true); return; }
+      const r = await apiCall("updateProfile", { userId: currentUser.userId, phone: ph, department: document.getElementById("profDept").value });
+      showToast(r.success ? r.message : r.error, !r.success);
+    }
+    async function savePTCoGuideForm() {
+      const details = {
+        currentOrg: document.getElementById("ptOrg").value.trim(),
+        employmentType: document.getElementById("ptEmpType").value,
+        yearsExp: document.getElementById("ptExp").value,
+        workingInIndia: document.getElementById("ptIndia").value,
+        coGuideName: document.getElementById("ptCgName").value.trim(),
+        coGuideDesignation: document.getElementById("ptCgDesig").value.trim(),
+        coGuideOrg: document.getElementById("ptCgOrg").value.trim(),
+        coGuideNonMahe: document.getElementById("ptCgNonMahe").value,
+        coGuideQual: document.getElementById("ptCgQual").value.trim(),
+        coGuideEmail: document.getElementById("ptCgEmail").value.trim(),
+        coGuidePhone: document.getElementById("ptCgPhone").value.trim()
+      };
+      if (getFieldRules().pt_coguide_form && (!details.currentOrg || !details.coGuideName || !details.coGuideOrg)) {
+        showToast("Please fill Current Organization, Co-Guide Name, and Co-Guide Organization (Mandatory).", true); return;
+      }
+      const r = await apiCall("savePTCoGuide", { userId: currentUser.userId, details });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+    async function verifyDocs(appNo, mode, status) {
+      const r = await apiCall("verifyCandidateDocs", { requesterRole: currentUser.role, appNo, mode, status });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+    function openAddStaffModal() {
+      openModal("Add PhD Office Staff Account", `
+        <div class="space-y-3 text-sm">
+          <input id="stId" placeholder="Staff User ID (e.g. STAFF01)" class="w-full px-3 py-2 border rounded-xl" />
+          <input id="stName" placeholder="Full Name" class="w-full px-3 py-2 border rounded-xl" />
+          <select id="stRole" class="w-full px-3 py-2 border rounded-xl font-semibold">
+            <option value="COORDINATOR">COORDINATOR</option><option value="OBSERVER">OBSERVER</option><option value="SUPER_ADMIN">SUPER_ADMIN</option>
+          </select>
+          <input id="stEmail" type="email" placeholder="Official Email (@manipal.edu)" class="w-full px-3 py-2 border rounded-xl" />
+          <input id="stPhone" placeholder="Phone Number" class="w-full px-3 py-2 border rounded-xl" />
+          <input id="stPass" placeholder="Password (leave blank for random 8-char)" class="w-full px-3 py-2 border rounded-xl" />
+          <button onclick="submitAddStaff()" class="w-full py-2.5 rounded-xl bg-[#0369A1] text-white font-bold">Create Staff Account</button>
+        </div>
+      `);
+    }
+    async function submitAddStaff() {
+      const r = await apiCall("addOfficeStaff", {
+        requesterRole: currentUser.role, userId: document.getElementById("stId").value.trim(),
+        name: document.getElementById("stName").value.trim(), staffRole: document.getElementById("stRole").value,
+        email: document.getElementById("stEmail").value.trim(), phone: document.getElementById("stPhone").value.trim(),
+        password: document.getElementById("stPass").value.trim(), department: "PhD Office, KMC Manipal"
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); switchTab("users"); }
+    }
+    async function resolveQueryItem(queryId) {
+      const r = await apiCall("resolveQuery", { queryId });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+    async function saveFieldRules() {
+      const keys = Object.keys(DEFAULT_FIELD_RULES);
+      const updated = {};
+      keys.forEach(k => { const el = document.getElementById("fr_" + k); updated[k] = el ? el.checked : DEFAULT_FIELD_RULES[k]; });
+      const r = await apiCall("updateSystemConfig", { requesterRole: currentUser.role, updates: { FIELD_RULES: JSON.stringify(updated) } });
+      showToast(r.success ? "Mandatory/Optional field rules saved!" : r.error, !r.success);
+      if (r.success) refreshData();
+    }
     async function changePass() { const r = await apiCall("changePassword", { userId: currentUser.userId, oldPassword: document.getElementById("oldPass").value, newPassword: document.getElementById("newPass").value }); showToast(r.success ? r.message : r.error, !r.success); }
+    async function togglePortal(st) {
+      const msg = st === "CLOSED" ? "SHUT DOWN the portal? Nobody except Super Admin will be able to log in or access data." : "REOPEN the portal for Guides, Candidates, and Staff?";
+      if (!confirm(msg)) return;
+      const r = await apiCall("togglePortalStatus", { requesterRole: currentUser.role, newStatus: st });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+    async function startNextSession() {
+      const nb = document.getElementById("newBatchInput").value.trim();
+      if (!nb) { showToast("Enter the new Batch Name first (e.g. PhD MET 2027 Batch 1).", true); return; }
+      if (!confirm(`ARCHIVE current session to Google Drive and RESET portal for "${nb}"?\n\nAll current candidates, guides, slots, and marks will be backed up first and then cleared.`)) return;
+      if (!confirm(`FINAL CONFIRMATION: Proceed with Archive & Reset for "${nb}"?`)) return;
+      showToast("Archiving to Drive & resetting...");
+      const r = await apiCall("startNewSession", { requesterRole: currentUser.role, newBatchName: nb });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
     async function exportMaheExcel() {
       const r = await apiCall("exportMaheData", { requesterRole: currentUser.role });
       if (!r.success) { showToast(r.error, true); return; }
