@@ -19,6 +19,14 @@
     .btn-pill:hover { opacity: 0.92; transform: translateY(-1px); }
     .hidden-el { display: none !important; }
   </style>
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      });
+    }
+  </script>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -56,6 +64,18 @@
       <div class="mt-5 flex items-center justify-between text-xs">
         <button onclick="openRecoverModal()" class="text-[#D94E1F] font-semibold hover:underline">Forgot Password?</button>
         <span id="loginClockIST" class="text-slate-400 font-medium"></span>
+      </div>
+
+      <!-- Quick Portal Instructions for Guides & Candidates -->
+      <div class="mt-6 pt-5 border-t border-[#EFE8DF] space-y-2.5 text-[11px] text-slate-600">
+        <div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+          <div class="font-extrabold text-[#D94E1F] mb-0.5">👨‍🏫 For Research Guides</div>
+          <p>Log in with your official <b>Email</b> &amp; password. View eligible Health Sciences applicants, book 10-min interview slots, join the Official Teams Hub, and submit marks (Domain /35 + Intent /30).</p>
+        </div>
+        <div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+          <div class="font-extrabold text-[#0F766E] mb-0.5">🎓 For PhD Candidates</div>
+          <p>Log in with your registered <b>Email</b> &amp; password. Update your <b>Profile</b>, upload mandatory documents before interviews, check your interview schedule, and join via the Official Teams Hub link.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -158,7 +178,8 @@
 
     const DEFAULT_FIELD_RULES = {
       doc_cv: true, doc_scorecard: true, doc_pg_degree: true, doc_writeup: false,
-      doc_pt_noc: true, doc_pt_coguide: true, cand_phone: true, pt_coguide_form: true, eval_recording_url: false
+      doc_pt_noc: true, doc_pt_coguide: true, pt_coguide_form: true, eval_recording_url: false,
+      prof_photo: false, prof_designation: true, prof_department: true, prof_email: true, prof_phone: true
     };
     function getFieldRules() {
       try {
@@ -218,6 +239,7 @@
     const ROLE_TABS = {
       SUPER_ADMIN: [
         { id: "overview", label: "🏠 Overview" },
+        { id: "explorer", label: "🔍 Match Explorer" },
         { id: "slots", label: "📅 Teams Hub & Slots" },
         { id: "guidePrefs", label: "🎯 Guide Prefs" },
         { id: "allotments", label: "✅ Allotments" },
@@ -227,6 +249,7 @@
       ],
       COORDINATOR: [
         { id: "overview", label: "🏠 Overview" },
+        { id: "explorer", label: "🔍 Match Explorer" },
         { id: "slots", label: "📅 Teams Hub & Slots" },
         { id: "guidePrefs", label: "🎯 Guide Prefs" },
         { id: "allotments", label: "✅ Allotments" },
@@ -259,9 +282,17 @@
       document.getElementById("appShell").classList.remove("hidden-el");
       document.getElementById("topUserName").textContent = currentUser.name;
       document.getElementById("topUserRole").textContent = currentUser.role.replace("_", " ");
-      document.getElementById("avatarInitial").textContent = (currentUser.name || "U").charAt(0).toUpperCase();
+      updateTopAvatar();
       renderNavTabs();
       await refreshData();
+    }
+    function updateTopAvatar() {
+      const av = document.getElementById("avatarInitial");
+      if (currentUser && currentUser.photoUrl) {
+        av.innerHTML = `<img src="${currentUser.photoUrl}" alt="Profile" class="w-8 h-8 rounded-full object-cover" />`;
+      } else {
+        av.textContent = (currentUser && currentUser.name ? currentUser.name : "U").charAt(0).toUpperCase();
+      }
     }
 
     function renderNavTabs() {
@@ -302,6 +333,7 @@
     function renderActiveView() {
       const el = document.getElementById("mainContent");
       if (activeTab === "overview") el.innerHTML = renderOverview();
+      else if (activeTab === "explorer") el.innerHTML = renderMatchExplorer();
       else if (activeTab === "slots") el.innerHTML = renderSlotsAdmin();
       else if (activeTab === "guidePrefs") el.innerHTML = renderGuidePrefs();
       else if (activeTab === "allotments") el.innerHTML = renderAllotments();
@@ -394,12 +426,158 @@
             <div class="flex items-center justify-between"><div class="font-extrabold text-slate-800">🎓 Scoring Formula</div><span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">100 Marks</span></div>
             <p class="text-xs text-slate-500 mt-2 leading-relaxed"><b>MET/Exempt (35)</b> + <b>Domain Knowledge (35)</b> + <b>Intent/Approach (30)</b>. Only Guides enter marks. Max 1 SELECTED per Proposal ID.</p>
           </div>
+          ${(currentUser.role === 'CANDIDATE' && !String(currentUser.department || (appData.candidate && appData.candidate["Mode of PhD"]) || "").toLowerCase().includes("part")) ? `
+          <div class="card-warm p-5">
+            <div class="flex items-center justify-between"><div class="font-extrabold text-slate-800">📋 Candidate Checklist</div><span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">Full Time</span></div>
+            <p class="text-xs text-slate-500 mt-2 leading-relaxed">Complete your <b>Profile</b>, upload all mandatory documents in <b>Documents</b>, and join the Official Teams Hub 5 minutes before your scheduled slot.</p>
+          </div>` : `
           <div class="card-warm p-5">
             <div class="flex items-center justify-between"><div class="font-extrabold text-slate-800">🏆 Part-Time Eligibility</div><span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">Strict</span></div>
             <p class="text-xs text-slate-500 mt-2 leading-relaxed">Requires <b>≥2 yrs permanent full-time</b> work experience in India + mandatory <b>non-MAHE external Co-Guide</b> from current organization/vicinity.</p>
+          </div>`}
+        </div>
+      `;
+    }
+
+    // ==================== ADMIN MATCH EXPLORER (GUIDE / TOPIC / CANDIDATE WISE) ====================
+    let explorerMode = "guide";
+    let explorerSearch = "";
+
+    function setExplorerMode(m) { explorerMode = m; renderActiveView(); }
+    function onExplorerSearch(val) { explorerSearch = val; renderActiveView(); const inp = document.getElementById("expSearchInp"); if (inp) { inp.focus(); inp.setSelectionRange(val.length, val.length); } }
+
+    function renderMatchExplorer() {
+      const apps = appData.applications || [];
+      const q = explorerSearch.trim().toLowerCase();
+      const filtered = q ? apps.filter(a =>
+        String(a.Guide_Name || "").toLowerCase().includes(q) ||
+        String(a.Guide_Emp_Code || "").toLowerCase().includes(q) ||
+        String(a.Proposal_ID || "").toLowerCase().includes(q) ||
+        String(a.Topic_Title || "").toLowerCase().includes(q) ||
+        String(a.Candidate_Name || "").toLowerCase().includes(q) ||
+        String(a.Application_Number || "").toLowerCase().includes(q)
+      ) : apps;
+
+      const groups = {};
+      filtered.forEach(a => {
+        let key, title, sub;
+        if (explorerMode === "guide") {
+          key = a.Guide_Emp_Code || a.Guide_Name;
+          title = `${a.Guide_Name} (${a.Guide_Emp_Code})`;
+          sub = "Research Guide";
+        } else if (explorerMode === "topic") {
+          key = a.Proposal_ID;
+          title = `Proposal ${a.Proposal_ID} — ${a.Topic_Title}`;
+          sub = `Guide: ${a.Guide_Name}`;
+        } else {
+          key = a.Application_Number;
+          title = `${a.Candidate_Name} (${a.Application_Number})`;
+          sub = `${a.Mode} • MET: ${Number(a.MET_Marks_35 || 0).toFixed(2)}/35`;
+        }
+        if (!groups[key]) groups[key] = { title, sub, items: [] };
+        groups[key].items.push(a);
+      });
+
+      const groupList = Object.values(groups);
+
+      return `
+        <div class="card-warm p-6 space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">Admin Match Explorer (${filtered.length} records)</h3>
+              <p class="text-xs text-slate-500">Inspect Guide-wise, Topic-wise, or Candidate-wise interview matching and edit any record directly.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="setExplorerMode('guide')" class="pill-tab border ${explorerMode==='guide'?'active border-[#D94E1F]':'border-slate-200'}">👨‍🏫 Guide-Wise</button>
+              <button onclick="setExplorerMode('topic')" class="pill-tab border ${explorerMode==='topic'?'active border-[#D94E1F]':'border-slate-200'}">📑 Topic-Wise</button>
+              <button onclick="setExplorerMode('candidate')" class="pill-tab border ${explorerMode==='candidate'?'active border-[#D94E1F]':'border-slate-200'}">🎓 Candidate-Wise</button>
+            </div>
+          </div>
+
+          <input id="expSearchInp" type="text" value="${explorerSearch}" oninput="onExplorerSearch(this.value)" placeholder="Search by Guide Name, Proposal ID, Topic, Candidate Name, or App No..." class="w-full px-4 py-2.5 border rounded-xl text-sm" />
+
+          <div class="space-y-4">
+            ${groupList.length ? groupList.map(g => `
+              <div class="border border-[#EFE8DF] rounded-xl overflow-hidden">
+                <div class="bg-[#FDFBF7] px-4 py-2.5 border-b border-[#EFE8DF] flex items-center justify-between">
+                  <div>
+                    <div class="font-extrabold text-sm text-slate-800">${g.title}</div>
+                    <div class="text-[11px] text-slate-500">${g.sub}</div>
+                  </div>
+                  <span class="px-2.5 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">${g.items.length} Match(es)</span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-xs text-left">
+                    <thead class="bg-white text-slate-400 uppercase border-b">
+                      <tr><th class="p-2.5">Pref</th><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Interview Slot (IST)</th><th class="p-2.5">Marks / Decision</th><th class="p-2.5">Manage</th></tr>
+                    </thead>
+                    <tbody class="divide-y bg-white">
+                      ${g.items.map(a => `
+                        <tr>
+                          <td class="p-2.5 font-bold text-[#D94E1F]">P${a.Preference_Rank}</td>
+                          <td class="p-2.5"><b>${a.Candidate_Name}</b><div class="text-[10px] text-slate-400">${a.Application_Number} • ${a.Mode}</div></td>
+                          <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name}</td>
+                          <td class="p-2.5">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
+                          <td class="p-2.5"><b>${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `<div class="text-[10px] text-emerald-700 font-bold">${a.Total_Marks_100}/100</div>` : ''}</td>
+                          <td class="p-2.5"><button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button></td>
+                        </tr>
+                      `).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `).join("") : `<div class="text-center text-slate-400 py-8 text-sm">No matching records found.</div>`}
           </div>
         </div>
       `;
+    }
+
+    function openAdminEditModal(mapId) {
+      const a = (appData.applications || []).find(x => x.Map_ID === mapId);
+      if (!a) return;
+      openModal(`Manage Record — ${a.Candidate_Name} (${a.Proposal_ID})`, `
+        <div class="space-y-3 text-xs">
+          <div><label class="font-bold text-slate-500">Shortlist Status</label>
+            <select id="admShort" class="w-full px-3 py-2 border rounded-xl mt-1">
+              ${["Pending","Shortlisted for Interview","Rejected"].map(s => `<option ${a.Shortlist_Status===s?'selected':''}>${s}</option>`).join("")}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="font-bold text-slate-500">Interview Date (dd-mm-yyyy)</label><input id="admDate" value="${a.Interview_Date || ''}" class="w-full px-3 py-2 border rounded-xl mt-1" /></div>
+            <div><label class="font-bold text-slate-500">Interview Time</label><input id="admTime" value="${a.Interview_Time || ''}" class="w-full px-3 py-2 border rounded-xl mt-1" /></div>
+          </div>
+          <div><label class="font-bold text-slate-500">Assigned Co-Organizer / Room</label><input id="admObs" value="${a.Assigned_Observer || ''}" class="w-full px-3 py-2 border rounded-xl mt-1" /></div>
+          <div><label class="font-bold text-slate-500">Guide Decision (MAHE Status)</label>
+            <select id="admDec" class="w-full px-3 py-2 border rounded-xl mt-1 font-bold">
+              ${["NOT INTERVIEWED","SELECTED","WAITLISTED","NOT SELECTED","ABSENT"].map(s => `<option ${a.Guide_Decision===s?'selected':''}>${s}</option>`).join("")}
+            </select>
+          </div>
+          <div><label class="font-bold text-slate-500">Candidate Acceptance</label>
+            <select id="admAcc" class="w-full px-3 py-2 border rounded-xl mt-1">
+              ${["Pending","Accepted Offer","Declined for Another Topic"].map(s => `<option ${a.Candidate_Acceptance===s?'selected':''}>${s}</option>`).join("")}
+            </select>
+          </div>
+          <div><label class="font-bold text-slate-500">Teams Recording URL</label><input id="admRec" value="${a.Teams_Recording_URL || ''}" class="w-full px-3 py-2 border rounded-xl mt-1" /></div>
+          <button onclick="submitAdminEdit('${mapId}')" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-sm">💾 Save Changes</button>
+        </div>
+      `);
+    }
+
+    async function submitAdminEdit(mapId) {
+      const r = await apiCall("adminUpdateApplication", {
+        requesterRole: currentUser.role, mapId,
+        updates: {
+          Shortlist_Status: document.getElementById("admShort").value,
+          Interview_Date: document.getElementById("admDate").value.trim(),
+          Interview_Time: document.getElementById("admTime").value.trim(),
+          Assigned_Observer: document.getElementById("admObs").value.trim(),
+          Guide_Decision: document.getElementById("admDec").value,
+          Candidate_Acceptance: document.getElementById("admAcc").value,
+          Teams_Recording_URL: document.getElementById("admRec").value.trim()
+        }
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
     }
 
     // ==================== 1 OFFICIAL TEAMS LINK + CO-ORGANIZERS + SLOTS ====================
@@ -690,8 +868,10 @@
         { key: "doc_scorecard", val: "MET_GATE_NET_Scorecard", label: "MET / GATE / NET Scorecard" },
         { key: "doc_pg_degree", val: "PG_Degree_MarksCards", label: "PG Degree & Marks Cards" },
         { key: "doc_writeup", val: "Research_Writeup", label: "Research Write-up" },
-        { key: "doc_pt_noc", val: "PT_NOC_Experience_2Yrs", label: "Part-Time: NOC & 2-Yr Permanent Exp Proof" },
-        { key: "doc_pt_coguide", val: "PT_CoGuide_CV_Consent", label: "Part-Time: External Co-Guide CV & Consent" }
+        ...(isPT ? [
+          { key: "doc_pt_noc", val: "PT_NOC_Experience_2Yrs", label: "Part-Time: NOC & 2-Yr Permanent Exp Proof" },
+          { key: "doc_pt_coguide", val: "PT_CoGuide_CV_Consent", label: "Part-Time: External Co-Guide CV & Consent" }
+        ] : [])
       ];
 
       const ptFormHtml = `
@@ -756,7 +936,7 @@
               ${docs.map(d => `<div class="py-2 flex justify-between"><span><b>${d.Doc_Type}</b> — ${d.File_Name} (${d.Uploaded_At})</span><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View File</a></div>`).join("") || '<div class="text-slate-400 py-4">No documents uploaded yet.</div>'}
             </div>
           </div>
-          ${isPT ? ptFormHtml : `<details class="card-warm p-4"><summary class="text-xs font-bold text-slate-500 cursor-pointer">Part-Time Candidate? Click to expand External Co-Guide Form</summary><div class="mt-4">${ptFormHtml}</div></details>`}
+          ${isPT ? ptFormHtml : ''}
         </div>
       `;
     }
@@ -904,7 +1084,11 @@
                 ["doc_writeup", "Doc: Research Write-up"],
                 ["doc_pt_noc", "Doc: PT NOC & 2-Yr Exp"],
                 ["doc_pt_coguide", "Doc: PT Co-Guide Consent"],
-                ["cand_phone", "Profile: Candidate Phone"],
+                ["prof_photo", "Profile: Photo"],
+                ["prof_designation", "Profile: Designation"],
+                ["prof_department", "Profile: Department / Place"],
+                ["prof_email", "Profile: Email Address"],
+                ["prof_phone", "Profile: Phone Number"],
                 ["pt_coguide_form", "Form: PT External Co-Guide"],
                 ["eval_recording_url", "Guide Eval: Teams Recording URL"]
               ].map(([k, lbl]) => `
@@ -922,11 +1106,37 @@
         <div class="space-y-6">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="card-warm p-6 space-y-3">
-              <h3 class="text-lg font-extrabold text-slate-800">My Profile</h3>
-              <div class="text-xs text-slate-500">User ID: <b>${currentUser.userId}</b> • Email: <b>${currentUser.email || '-'}</b></div>
-              <input id="profPhone" value="${currentUser.phone || ''}" placeholder="Phone Number" class="w-full px-3 py-2 border rounded-xl text-sm" />
-              <input id="profDept" value="${currentUser.department || ''}" placeholder="Department / Mode" class="w-full px-3 py-2 border rounded-xl text-sm" />
-              <button onclick="saveProfile()" class="btn-pill bg-[#0F766E]">Save Profile</button>
+              <div class="flex items-center gap-4">
+                ${currentUser.photoUrl
+                  ? `<img src="${currentUser.photoUrl}" class="w-16 h-16 rounded-full object-cover border-2 border-[#D94E1F]" />`
+                  : `<div class="w-16 h-16 rounded-full bg-[#6B3E26] text-white font-extrabold text-xl flex items-center justify-center">${(currentUser.name || 'U').charAt(0).toUpperCase()}</div>`}
+                <div>
+                  <h3 class="text-lg font-extrabold text-slate-800">${currentUser.name}</h3>
+                  <div class="text-xs text-slate-500">User ID: <b>${currentUser.userId}</b> • Role: <b>${currentUser.role}</b></div>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Profile Photo ${getFieldRules().prof_photo ? '<span class="text-red-600">(Mandatory)</span>' : '(Optional)'}</label>
+                <input id="profPhotoFile" type="file" accept="image/*" class="w-full px-3 py-1.5 border rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Designation ${getFieldRules().prof_designation ? '<span class="text-red-600">(Mandatory)</span>' : '(Optional)'}</label>
+                <input id="profDesig" value="${currentUser.designation || ''}" placeholder="e.g. Professor / PhD Applicant / Coordinator" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Department / Place ${getFieldRules().prof_department ? '<span class="text-red-600">(Mandatory)</span>' : '(Optional)'}</label>
+                <input id="profDept" value="${currentUser.department || ''}" placeholder="Department or City / Organization" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Email Address ${getFieldRules().prof_email ? '<span class="text-red-600">(Mandatory)</span>' : '(Optional)'}</label>
+                <input id="profEmail" type="email" value="${currentUser.email || ''}" placeholder="name@example.com" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Phone Number ${getFieldRules().prof_phone ? '<span class="text-red-600">(Mandatory)</span>' : '(Optional)'}</label>
+                <input id="profPhone" value="${currentUser.phone || ''}" placeholder="10-digit mobile number" class="w-full px-3 py-2 border rounded-xl text-sm" />
+              </div>
+              <button onclick="saveProfile()" class="btn-pill bg-[#0F766E]">💾 Save Profile</button>
             </div>
             <div class="card-warm p-6 space-y-3">
               <h3 class="text-lg font-extrabold text-slate-800">Change Password</h3>
@@ -952,10 +1162,42 @@
     async function acceptOffer(mapId) { const r = await apiCall("candidateAcceptOffer", { userId: currentUser.userId, mapId }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function postQuery() { const msg = document.getElementById("qMsg").value; if(!msg) return; const r = await apiCall("postQuery", { appNo: currentUser.userId, senderId: currentUser.userId, senderName: currentUser.name, senderRole: currentUser.role, targetRole: "OFFICE", message: msg }); showToast(r.success ? "Query sent" : r.error, !r.success); refreshData(); }
     async function saveProfile() {
+      const rules = getFieldRules();
+      const desig = document.getElementById("profDesig").value.trim();
+      const dept = document.getElementById("profDept").value.trim();
+      const email = document.getElementById("profEmail").value.trim();
       const ph = document.getElementById("profPhone").value.trim();
-      if (currentUser.role === "CANDIDATE" && getFieldRules().cand_phone && !ph) { showToast("Phone Number is marked Mandatory by the PhD Office.", true); return; }
-      const r = await apiCall("updateProfile", { userId: currentUser.userId, phone: ph, department: document.getElementById("profDept").value });
-      showToast(r.success ? r.message : r.error, !r.success);
+      const photoFile = document.getElementById("profPhotoFile").files[0];
+
+      if (rules.prof_photo && !photoFile && !currentUser.photoUrl) { showToast("Profile Photo is marked Mandatory.", true); return; }
+      if (rules.prof_designation && !desig) { showToast("Designation is marked Mandatory.", true); return; }
+      if (rules.prof_department && !dept) { showToast("Department / Place is marked Mandatory.", true); return; }
+      if (rules.prof_email && !email) { showToast("Email Address is marked Mandatory.", true); return; }
+      if (rules.prof_phone && !ph) { showToast("Phone Number is marked Mandatory.", true); return; }
+
+      const sendUpdate = async (photoBase64, photoMime, photoName) => {
+        showToast("Saving profile...");
+        const r = await apiCall("updateProfile", {
+          userId: currentUser.userId, designation: desig, department: dept, email, phone: ph,
+          photoBase64, photoMime, photoName
+        });
+        showToast(r.success ? r.message : r.error, !r.success);
+        if (r.success) {
+          currentUser.designation = desig; currentUser.department = dept; currentUser.email = email; currentUser.phone = ph;
+          if (r.photoUrl) currentUser.photoUrl = r.photoUrl;
+          sessionStorage.setItem("kmc_user", JSON.stringify(currentUser));
+          updateTopAvatar();
+          renderActiveView();
+        }
+      };
+
+      if (photoFile) {
+        const reader = new FileReader();
+        reader.onload = () => sendUpdate(reader.result.split(",")[1], photoFile.type, photoFile.name);
+        reader.readAsDataURL(photoFile);
+      } else {
+        sendUpdate("", "", "");
+      }
     }
     async function savePTCoGuideForm() {
       const details = {
