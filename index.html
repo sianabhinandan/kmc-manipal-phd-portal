@@ -740,6 +740,8 @@
       const cand = allCands.find(c => String(c["Application Number"]).trim() === idStr) || {};
       const docs = (appData.documents || []).filter(d => String(d.Application_Number).trim() === idStr);
       const pt = (appData.ptCoGuides || []).find(p => String(p.Application_Number).trim() === idStr);
+      const pubInfo = (appData.candidatePublications && appData.candidatePublications[idStr]) || null;
+      const candPubs = (pubInfo && pubInfo.publications) || [];
       const apps = (appData.applications || []).filter(a => String(a.Application_Number).trim() === idStr);
       const isPT = String(cand["Mode of PhD"] || (apps[0] && apps[0].Mode) || "").toLowerCase().includes("part");
 
@@ -785,6 +787,24 @@
               </div>
             ` : `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">Part-Time candidate has not submitted the External Co-Guide form yet.</div>`}
           </div>` : ''}
+
+          <div>
+            <div class="font-extrabold text-slate-800 mb-1.5 flex items-center justify-between">
+              <span>📚 Synced Publications (${candPubs.length})</span>
+              ${pubInfo && (pubInfo.scopusId || pubInfo.orcidId) ? `<span class="text-[10px] font-semibold text-slate-500">${pubInfo.scopusId ? 'Scopus: ' + pubInfo.scopusId : ''} ${pubInfo.orcidId ? '• ORCID: ' + pubInfo.orcidId : ''}</span>` : ''}
+            </div>
+            <div class="divide-y border rounded-xl px-3 bg-white max-h-48 overflow-y-auto">
+              ${candPubs.length ? candPubs.map((p, idx) => `
+                <div class="py-2 flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-slate-800">${idx + 1}. ${p.title}</div>
+                    <div class="text-[10px] text-slate-500">${p.journal || 'Journal'} ${p.year ? `(${p.year})` : ''} • <span class="text-[#D94E1F] font-semibold">${p.source || ''}</span></div>
+                  </div>
+                  ${p.doi ? `<a href="https://doi.org/${p.doi}" target="_blank" class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 font-bold shrink-0">DOI ↗</a>` : ''}
+                </div>
+              `).join("") : `<div class="py-3 text-slate-400 text-center">No publications synced by this candidate yet.</div>`}
+            </div>
+          </div>
 
           <div>
             <div class="font-extrabold text-slate-800 mb-1.5">Matched Proposals (${apps.length})</div>
