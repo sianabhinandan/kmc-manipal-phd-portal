@@ -44,8 +44,8 @@
     <div class="card-warm w-full max-w-md p-8">
       <div class="text-center mb-6">
         <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-[#D94E1F] text-white flex items-center justify-center font-extrabold text-xl shadow-md">KMC</div>
-        <h1 class="text-xl font-extrabold text-[#1E293B]">Kasturba Medical College, Manipal</h1>
-        <p class="text-xs font-semibold tracking-wider text-[#D94E1F] uppercase mt-1">PhD Admissions Command Center • MET 2026 Batch 2</p>
+        <h1 id="loginInstName" class="text-xl font-extrabold text-[#1E293B]">Kasturba Medical College, Manipal</h1>
+        <p id="loginBatchTagline" class="text-xs font-semibold tracking-wider text-[#D94E1F] uppercase mt-1">PhD Admissions Command Center • MET 2026 Batch 2</p>
       </div>
 
       <form id="loginForm" class="space-y-4">
@@ -88,8 +88,8 @@
         <div class="flex items-center gap-3 shrink-0">
           <div class="w-10 h-10 rounded-full bg-[#D94E1F] text-white flex items-center justify-center font-extrabold text-sm shadow-sm">KMC</div>
           <div class="leading-tight">
-            <div class="font-extrabold text-base text-[#1E293B]">PhD Admissions 2026</div>
-            <div class="text-[10px] font-bold tracking-wider text-[#D94E1F] uppercase">KMC MANIPAL • MAHE</div>
+            <div id="hdrPortalTitle" class="font-extrabold text-base text-[#1E293B]">PhD Admissions 2026</div>
+            <div id="hdrPortalSubtitle" class="text-[10px] font-bold tracking-wider text-[#D94E1F] uppercase">KMC MANIPAL • MAHE</div>
           </div>
         </div>
 
@@ -98,6 +98,10 @@
             <div id="liveDateIST" class="text-[11px] font-bold text-slate-700">--</div>
             <div id="liveTimeIST" class="text-[10px] font-semibold text-[#D94E1F]">--:--:-- IST</div>
           </div>
+
+          <button onclick="openQuickGuide()" class="px-2.5 h-10 rounded-full bg-sky-50 text-sky-700 hover:bg-sky-100 flex items-center gap-1 text-xs font-bold transition" title="Quick Guide">
+            <span>❓</span><span class="hidden md:inline">Quick Guide</span>
+          </button>
 
           <button onclick="toggleNotifDrawer()" class="relative w-10 h-10 rounded-full bg-[#FFF5EE] text-[#D94E1F] flex items-center justify-center hover:bg-[#FFE6D5] transition" title="Notifications">
             <span>🔔</span>
@@ -234,7 +238,8 @@
         ["configure_field_rules", "Configure Mandatory vs. Optional Fields"],
         ["toggle_portal_shutdown", "Shut Down / Reopen Portal"],
         ["archive_reset_session", "Archive & Reset for Next Session"],
-        ["manage_deadlines", "Create & Manage Custom Deadlines / Countdowns"]
+        ["manage_deadlines", "Create & Manage Custom Deadlines / Countdowns"],
+        ["view_guide_profiles", "View Research Guide Profiles & Publications"]
       ]}
     ];
 
@@ -400,6 +405,7 @@
       const res = await apiCall("getDashboardData", { userId: currentUser.userId, role: currentUser.role });
       if (!res.success) { showToast(res.error, true); if (String(res.error).includes("PORTAL_CLOSED")) logout(); return; }
       appData = res;
+      if (res.config) applyPortalBranding(res.config);
       if (res.permissions && currentUser) {
         currentUser.permissions = res.permissions;
         localStorage.setItem("kmc_user", JSON.stringify(currentUser));
@@ -640,21 +646,37 @@
     // ==================== ADMIN MATCH EXPLORER (GUIDE / TOPIC / CANDIDATE WISE) ====================
     let explorerMode = "guide";
     let explorerSearch = "";
+    let explorerGuideFilter = "ALL";
 
+    function stripNamePrefix(name) {
+      return String(name || "").replace(/^\s*(?:dr\.?|prof\.?|mr\.?|mrs\.?|ms\.?|miss\.?)\s+/i, "").trim().toLowerCase();
+    }
     function setExplorerMode(m) { explorerMode = m; renderActiveView(); }
+    function setExplorerGuide(emp) { explorerGuideFilter = emp; renderActiveView(); }
     function onExplorerSearch(val) { explorerSearch = val; renderActiveView(); const inp = document.getElementById("expSearchInp"); if (inp) { inp.focus(); inp.setSelectionRange(val.length, val.length); } }
 
     function renderMatchExplorer() {
       const apps = appData.applications || [];
+      // Build unique alphabetical Guide list ignoring prefixes (Dr., Prof., Mr., Ms., Mrs.)
+      const guideMap = {};
+      apps.forEach(a => {
+        const emp = String(a.Guide_Emp_Code || "").trim();
+        if (emp && !guideMap[emp]) guideMap[emp] = { emp, name: a.Guide_Name || emp };
+      });
+      const sortedGuides = Object.values(guideMap).sort((a, b) => stripNamePrefix(a.name).localeCompare(stripNamePrefix(b.name)));
+
       const q = explorerSearch.trim().toLowerCase();
-      const filtered = q ? apps.filter(a =>
-        String(a.Guide_Name || "").toLowerCase().includes(q) ||
-        String(a.Guide_Emp_Code || "").toLowerCase().includes(q) ||
-        String(a.Proposal_ID || "").toLowerCase().includes(q) ||
-        String(a.Topic_Title || "").toLowerCase().includes(q) ||
-        String(a.Candidate_Name || "").toLowerCase().includes(q) ||
-        String(a.Application_Number || "").toLowerCase().includes(q)
-      ) : apps;
+      let filtered = explorerGuideFilter === "ALL" ? apps : apps.filter(a => String(a.Guide_Emp_Code || "").trim() === explorerGuideFilter);
+      if (q) {
+        filtered = filtered.filter(a =>
+          String(a.Guide_Name || "").toLowerCase().includes(q) ||
+          String(a.Guide_Emp_Code || "").toLowerCase().includes(q) ||
+          String(a.Proposal_ID || "").toLowerCase().includes(q) ||
+          String(a.Topic_Title || "").toLowerCase().includes(q) ||
+          String(a.Candidate_Name || "").toLowerCase().includes(q) ||
+          String(a.Application_Number || "").toLowerCase().includes(q)
+        );
+      }
 
       const groups = {};
       filtered.forEach(a => {
@@ -692,7 +714,13 @@
             </div>
           </div>
 
-          <input id="expSearchInp" type="text" value="${explorerSearch}" oninput="onExplorerSearch(this.value)" placeholder="Search by Guide Name, Proposal ID, Topic, Candidate Name, or App No..." class="w-full px-4 py-2.5 border rounded-xl text-sm" />
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <select onchange="setExplorerGuide(this.value)" class="px-3 py-2.5 border rounded-xl text-sm font-semibold bg-[#FDFBF7]">
+              <option value="ALL">👨‍🏫 All Guides — Alphabetical (${sortedGuides.length})</option>
+              ${sortedGuides.map(g => `<option value="${g.emp}" ${explorerGuideFilter===g.emp?'selected':''}>${g.name} (${g.emp})</option>`).join("")}
+            </select>
+            <input id="expSearchInp" type="text" value="${explorerSearch}" oninput="onExplorerSearch(this.value)" placeholder="Search by Guide, Proposal ID, Topic, Candidate, or App No..." class="md:col-span-2 px-4 py-2.5 border rounded-xl text-sm" />
+          </div>
 
           <div class="space-y-4">
             ${groupList.length ? groupList.map(g => `
@@ -702,7 +730,10 @@
                     <div class="font-extrabold text-sm text-slate-800">${g.title}</div>
                     <div class="text-[11px] text-slate-500">${g.sub}</div>
                   </div>
-                  <span class="px-2.5 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">${g.items.length} Match(es)</span>
+                  <div class="flex items-center gap-2">
+                    ${can("view_guide_profiles") && g.items[0] && g.items[0].Guide_Emp_Code ? `<button onclick="openGuideProfileModal('${g.items[0].Guide_Emp_Code}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white text-[11px] font-bold">👨‍🏫 Guide Profile</button>` : ''}
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">${g.items.length} Match(es)</span>
+                  </div>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full text-xs text-left">
@@ -1243,7 +1274,13 @@
       const hubLink = (appData.config && appData.config.OFFICIAL_TEAMS_LINK) || "";
       return `
         <div class="card-warm p-6">
-          <h3 class="text-lg font-extrabold text-slate-800 mb-4">Scheduled Interviews & Evaluation (Guide Only)</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h3 class="text-lg font-extrabold text-slate-800">Scheduled Interviews &amp; Evaluation (Guide Only)</h3>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="printResultSheetPDF('guide')" class="btn-pill bg-[#0369A1]">🖨️ Print / PDF Result Sheet</button>
+              <button onclick="downloadResultSheetWord('guide')" class="btn-pill bg-[#0F766E]">📄 Word Result Sheet (.doc)</button>
+            </div>
+          </div>
           <div class="space-y-3">
             ${apps.length ? apps.map(a => `
               <div class="p-4 rounded-xl border border-[#EFE8DF] bg-[#FDFBF7] flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -1452,7 +1489,7 @@
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b"><tr><th class="p-2.5">Emp Code</th><th class="p-2.5">Faculty Name</th><th class="p-2.5">Department</th><th class="p-2.5">Allowed Prefs</th><th class="p-2.5">Action</th></tr></thead>
               <tbody class="divide-y">
-                ${list.map(g => `<tr><td class="p-2.5 font-bold">${g.Employee_Code}</td><td class="p-2.5">${g.Faculty_Name}</td><td class="p-2.5">${g.Department}</td><td class="p-2.5"><input id="gl_${g.Employee_Code}" type="number" min="1" max="10" value="${g.Max_Pref_Order}" class="w-16 border rounded-lg px-2 py-1 font-bold" /></td><td class="p-2.5"><button onclick="saveGuideLimit('${g.Employee_Code}')" class="px-3 py-1 rounded-lg bg-[#0369A1] text-white font-bold">Update</button></td></tr>`).join("")}
+                ${list.map(g => `<tr><td class="p-2.5 font-bold">${g.Employee_Code}</td><td class="p-2.5">${can("view_guide_profiles") ? `<button onclick="openGuideProfileModal('${g.Employee_Code}')" class="text-left text-sky-700 font-bold hover:underline">${g.Faculty_Name} 👁️</button>` : g.Faculty_Name}</td><td class="p-2.5">${g.Department}</td><td class="p-2.5"><input id="gl_${g.Employee_Code}" type="number" min="1" max="10" value="${g.Max_Pref_Order}" class="w-16 border rounded-lg px-2 py-1 font-bold" /></td><td class="p-2.5"><button onclick="saveGuideLimit('${g.Employee_Code}')" class="px-3 py-1 rounded-lg bg-[#0369A1] text-white font-bold">Update</button></td></tr>`).join("")}
               </tbody>
             </table>
           </div>
@@ -1464,7 +1501,15 @@
       const list = (appData.applications || []).filter(a => a.Guide_Decision === "SELECTED" || a.Guide_Decision === "WAITLISTED").sort((a, b) => Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0));
       return `
         <div class="card-warm p-6">
-          <h3 class="text-lg font-extrabold text-slate-800 mb-3">Final Single-Proposal Allotments & Conflict Lock</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="text-lg font-extrabold text-slate-800">Final Single-Proposal Allotments &amp; Conflict Lock</h3>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="printResultSheetPDF('guide')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white text-xs font-bold">🖨️ Guide-Wise PDF</button>
+              <button onclick="downloadResultSheetWord('guide')" class="px-3 py-1.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold">📄 Guide-Wise Word</button>
+              <button onclick="printResultSheetPDF('candidate')" class="px-3 py-1.5 rounded-xl bg-[#5C3A21] text-white text-xs font-bold">🖨️ Candidate-Wise PDF</button>
+              <button onclick="downloadResultSheetWord('candidate')" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white text-xs font-bold">📄 Candidate-Wise Word</button>
+            </div>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Total / 100</th><th class="p-2.5">Decision</th><th class="p-2.5">Candidate Choice</th><th class="p-2.5">Lock</th></tr></thead>
@@ -1522,7 +1567,7 @@
             <div class="flex flex-wrap gap-2">
               ${can("add_office_staff") ? `<button onclick="openAddStaffModal()" class="btn-pill bg-[#0369A1]">➕ Add Office Staff</button>` : ''}
               ${can("randomize_passwords") ? `<button onclick="randomizePasswords()" class="btn-pill bg-[#D94E1F]">🎲 Generate Random Passwords</button>` : ''}
-              ${isSuper ? `<button onclick="syncAllUsersPublications()" class="btn-pill bg-[#0F766E]">📚 Sync Latest Publications (All)</button><button onclick="protectAllPasswords()" class="btn-pill bg-[#5C3A21]">🔐 Protect All Passwords</button><button onclick="toggleRevealPasswords()" class="btn-pill bg-[#334155]">${revealPasswordsState ? '🙈 Hide Passwords' : '👁️ Reveal Passwords'}</button>` : ''}
+              ${isSuper ? `<button onclick="openBulkRolePowersModal()" class="btn-pill bg-[#4F46E5]">⚡ Bulk Role Powers</button><button onclick="syncAllUsersPublications()" class="btn-pill bg-[#0F766E]">📚 Sync Latest Publications (All)</button><button onclick="protectAllPasswords()" class="btn-pill bg-[#5C3A21]">🔐 Protect All Passwords</button><button onclick="toggleRevealPasswords()" class="btn-pill bg-[#334155]">${revealPasswordsState ? '🙈 Hide Passwords' : '👁️ Reveal Passwords'}</button>` : ''}
             </div>
           </div>
           <div class="overflow-x-auto max-h-[65vh]">
@@ -1535,12 +1580,12 @@
                   const activeCnt = u.effectivePermissions ? Object.values(u.effectivePermissions).filter(Boolean).length : 0;
                   return `<tr>
                     <td class="p-2.5 font-bold">${u.User_ID}</td>
-                    <td class="p-2.5">${u.Name}</td>
+                    <td class="p-2.5">${u.Role === "GUIDE" && can("view_guide_profiles") ? `<button onclick="openGuideProfileModal('${u.User_ID}')" class="text-left text-sky-700 font-bold hover:underline">${u.Name} 👁️</button>` : u.Name}</td>
                     <td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold text-[10px]">${u.Role}</span></td>
                     <td class="p-2.5">${u.Email || '-'}</td>
                     <td class="p-2.5 font-mono font-bold text-[#D94E1F]">${u.Password}</td>
                     <td class="p-2.5 text-slate-400">${u.Last_Login || '-'}</td>
-                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 25 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/25)</button>`}</td>` : ''}
+                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 26 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/26)</button>`}</td>` : ''}
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -1671,6 +1716,22 @@
                   <span class="font-semibold text-slate-700">${lbl}</span>
                 </label>
               `).join("")}
+            </div>
+          </div>` : ''}
+
+          ${currentUser.role === "SUPER_ADMIN" ? `<div class="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-extrabold text-sm text-slate-800">4. Portal Branding &amp; Batch Titles (For Future Admission Cycles)</div>
+                <p class="text-xs text-slate-500">Customize the portal name, institution title, and batch tagline displayed on the login screen, header, and exports.</p>
+              </div>
+              <button onclick="saveBrandingSettings()" class="btn-pill bg-[#D94E1F]">💾 Save Branding</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+              <div><label class="font-bold text-slate-500">Portal Title (Header &amp; Tab)</label><input id="brTitle" value="${cfg.PORTAL_TITLE || 'PhD Admissions 2026'}" class="w-full px-3 py-1.5 border rounded-xl mt-0.5 font-semibold" /></div>
+              <div><label class="font-bold text-slate-500">Portal Subtitle</label><input id="brSub" value="${cfg.PORTAL_SUBTITLE || 'KMC MANIPAL • MAHE'}" class="w-full px-3 py-1.5 border rounded-xl mt-0.5 font-semibold" /></div>
+              <div><label class="font-bold text-slate-500">Institution Name (Login &amp; Exports)</label><input id="brInst" value="${cfg.INSTITUTION_NAME || 'Kasturba Medical College, Manipal'}" class="w-full px-3 py-1.5 border rounded-xl mt-0.5 font-semibold" /></div>
+              <div><label class="font-bold text-slate-500">Login Batch Tagline</label><input id="brTag" value="${cfg.BATCH_TAGLINE || 'PhD Admissions Command Center • MET 2026 Batch 2'}" class="w-full px-3 py-1.5 border rounded-xl mt-0.5 font-semibold" /></div>
             </div>
           </div>` : ''}
         </div>
@@ -2292,6 +2353,296 @@
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
+
+
+    function applyPortalBranding(cfg) {
+      if (!cfg) return;
+      const title = cfg.PORTAL_TITLE || cfg.portalTitle || "PhD Admissions 2026";
+      const sub = cfg.PORTAL_SUBTITLE || cfg.portalSubtitle || "KMC MANIPAL • MAHE";
+      const inst = cfg.INSTITUTION_NAME || cfg.institutionName || "Kasturba Medical College, Manipal";
+      const tag = cfg.BATCH_TAGLINE || cfg.batchTagline || "PhD Admissions Command Center • MET 2026 Batch 2";
+      document.title = `${inst} • ${title}`;
+      const el1 = document.getElementById("hdrPortalTitle"); if (el1) el1.textContent = title;
+      const el2 = document.getElementById("hdrPortalSubtitle"); if (el2) el2.textContent = sub;
+      const el3 = document.getElementById("loginInstName"); if (el3) el3.textContent = inst;
+      const el4 = document.getElementById("loginBatchTagline"); if (el4) el4.textContent = tag;
+    }
+
+    async function loadPublicBranding() {
+      try {
+        const r = await apiCall("getPublicConfig", {});
+        if (r && r.success && r.branding) applyPortalBranding(r.branding);
+      } catch (e) {}
+    }
+
+    async function saveBrandingSettings() {
+      const updates = {
+        PORTAL_TITLE: document.getElementById("brTitle").value.trim(),
+        PORTAL_SUBTITLE: document.getElementById("brSub").value.trim(),
+        INSTITUTION_NAME: document.getElementById("brInst").value.trim(),
+        BATCH_TAGLINE: document.getElementById("brTag").value.trim()
+      };
+      const r = await apiCall("updateSystemConfig", { requesterRole: currentUser.role, updates });
+      showToast(r.success ? "Portal branding updated!" : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+    function openQuickGuide() {
+      const role = currentUser ? currentUser.role : "GUEST";
+      let steps = [];
+      if (role === "SUPER_ADMIN" || role === "ADMIN") {
+        steps = [
+          ["1. Sync & Match", "Paste Proposals, FT & PT sheets in Google Sheets, then click <b>Sync &amp; Match</b> in Overview."],
+          ["2. Teams Hub &amp; Slots", "Paste your <b>1 Official Teams Link</b>, configure Co-Organizers, simulate hourly or manual shifts, and click <b>Generate Final Slots</b>."],
+          ["3. Match Explorer &amp; Profiles", "Use the alphabetical Guide dropdown to inspect matches, view Candidate &amp; Guide profiles/publications, and edit records if needed."],
+          ["4. Powers &amp; Deadlines", "Use <b>People &amp; Powers</b> to toggle individual or bulk role powers, protect passwords, and create live countdowns in Overview."],
+          ["5. Results &amp; MAHE Export", "Lock final single-proposal allotments in <b>Allotments &amp; Docs</b>, print Guide/Candidate PDF/Word result sheets, and export the MAHE Excel report."]
+        ];
+      } else if (role === "COORDINATOR" || role === "OBSERVER") {
+        steps = [
+          ["1. Check Master Schedule", "Open <b>Schedule</b> and switch to <b>Day &amp; Room Wise</b> or <b>My Allotted</b> to see your assigned Breakout Room and time slots."],
+          ["2. Join Official Teams Hub", "Join the 1 Official Teams Hub 15 mins early, admit scheduled candidates from the Lobby into your Breakout Room, and record each interview."],
+          ["3. Verify Docs &amp; Queries", "If enabled for your account, verify uploaded candidate documents in <b>Allotments &amp; Docs</b> and resolve queries."]
+        ];
+      } else if (role === "GUIDE") {
+        steps = [
+          ["1. Review Applicants", "Open <b>Applicants &amp; Slots</b> and click <b>👁️ Profile</b> to review each candidate's MET score, uploaded CV/documents, and synced publications."],
+          ["2. Book Interview Slots", "Click <b>Pick Slot</b> separately for each candidate &amp; topic before the lock deadline. The portal keeps your same-day slots in the same Breakout Room."],
+          ["3. Conduct Interview &amp; Score", "Open <b>Interviews &amp; Marks</b>, click <b>Join Official Teams Hub</b>, then click <b>Enter Marks</b> (Domain /35 + Intent /30 + MAHE Status). Max 1 SELECTED per Proposal."],
+          ["4. Print Result Sheet", "Use <b>Print / PDF</b> or <b>Word Result Sheet</b> in Interviews &amp; Marks to keep a copy of your evaluations."]
+        ];
+      } else {
+        steps = [
+          ["1. Complete Profile &amp; Publications", "Open <b>Profile</b>, update your details, and optionally sync your publications using your Scopus or ORCID ID."],
+          ["2. Upload Mandatory Documents", "Open <b>Documents &amp; PT Form</b> and upload all documents marked Mandatory before interviews."],
+          ["3. Join Interview", "Check <b>My Interviews</b> for your Date, Time (IST), and Breakout Room. Click <b>Join Official Teams Hub</b> 5 mins early and wait in the Lobby."],
+          ["4. Accept Offer (If Selected)", "If selected for multiple topics, click <b>Accept Offer</b> on your preferred Guide/Topic."]
+        ];
+      }
+      openModal(`❓ Quick Guide — ${role.replace("_", " ")}`, `
+        <div class="space-y-2.5 text-xs">
+          ${steps.map(([t, d]) => `
+            <div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+              <div class="font-extrabold text-[#D94E1F] mb-0.5">${t}</div>
+              <div class="text-slate-700 leading-relaxed">${d}</div>
+            </div>
+          `).join("")}
+        </div>
+      `);
+    }
+
+    function openGuideProfileModal(empCode) {
+      if (!can("view_guide_profiles")) { showToast("You do not have permission to view Guide profiles.", true); return; }
+      const idStr = String(empCode).trim();
+      const g = (appData.guideProfiles && appData.guideProfiles[idStr]) || null;
+      if (!g) { showToast("Guide profile not found.", true); return; }
+      const pubs = g.publications || [];
+      const props = g.proposals || [];
+      openModal(`Research Guide Profile — ${g.name}`, `
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] flex items-center gap-3">
+            ${g.photoUrl
+              ? `<img src="${g.photoUrl}" class="w-14 h-14 rounded-full object-cover border-2 border-[#D94E1F]" />`
+              : `<div class="w-14 h-14 rounded-full bg-[#6B3E26] text-white font-extrabold text-lg flex items-center justify-center shrink-0">${(g.name || 'G').charAt(0).toUpperCase()}</div>`}
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 flex-1">
+              <div><span class="text-slate-400">Emp Code:</span> <b>${g.userId}</b></div>
+              <div><span class="text-slate-400">Designation:</span> <b>${g.designation || '-'}</b></div>
+              <div><span class="text-slate-400">Department:</span> <b>${g.department || '-'}</b></div>
+              <div><span class="text-slate-400">Email:</span> <b>${g.email || '-'}</b></div>
+              <div><span class="text-slate-400">Phone:</span> <b>${g.phone || '-'}</b></div>
+              <div><span class="text-slate-400">IDs:</span> <b>${g.scopusId ? 'Scopus: '+g.scopusId : ''} ${g.orcidId ? '• ORCID: '+g.orcidId : (!g.scopusId ? '-' : '')}</b></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="font-extrabold text-slate-800 mb-1.5">Research Proposals (${props.length})</div>
+            <div class="space-y-1.5">
+              ${props.length ? props.map(p => `
+                <div class="p-2.5 rounded-lg bg-slate-50 border">
+                  <div class="font-bold text-slate-800">${p.proposalId} — ${p.title}</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">Guideship: ${p.guideshipNo || '-'} ${p.driveUrl ? `• <a href="${p.driveUrl}" target="_blank" class="text-sky-700 font-bold underline">Drive Folder ↗</a>` : ''}</div>
+                </div>
+              `).join("") : `<div class="text-slate-400">No proposals listed.</div>`}
+            </div>
+          </div>
+
+          <div>
+            <div class="font-extrabold text-slate-800 mb-1.5">📚 Synced Publications (${pubs.length})</div>
+            <div class="divide-y border rounded-xl px-3 bg-white max-h-48 overflow-y-auto">
+              ${pubs.length ? pubs.map((p, idx) => `
+                <div class="py-2 flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-slate-800">${idx + 1}. ${p.title}</div>
+                    <div class="text-[10px] text-slate-500">${p.journal || 'Journal'} ${p.year ? `(${p.year})` : ''} • <span class="text-[#D94E1F] font-semibold">${p.source || ''}</span></div>
+                  </div>
+                  ${p.doi ? `<a href="https://doi.org/${p.doi}" target="_blank" class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 font-bold shrink-0">DOI ↗</a>` : ''}
+                </div>
+              `).join("") : `<div class="py-3 text-slate-400 text-center">No publications synced by this guide yet.</div>`}
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function openBulkRolePowersModal() {
+      openModal("⚡ Bulk Modify Powers by User Role", `
+        <div class="space-y-4 text-xs">
+          <div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] space-y-2">
+            <label class="block font-extrabold text-slate-700">1. Select Target Role (Applies to ALL users in this role)</label>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <select id="bulkRoleSel" class="px-3 py-2 border rounded-xl font-bold bg-white">
+                <option value="ADMIN">ADMIN</option>
+                <option value="COORDINATOR">COORDINATOR</option>
+                <option value="OBSERVER">OBSERVER</option>
+                <option value="GUIDE">GUIDE</option>
+                <option value="CANDIDATE">CANDIDATE</option>
+              </select>
+              <div class="flex gap-1.5">
+                <button type="button" onclick="setAllBulkCheckboxes(true)" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">All ON</button>
+                <button type="button" onclick="setAllBulkCheckboxes(false)" class="px-2.5 py-1 rounded-lg bg-red-100 text-red-700 font-bold">All OFF</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+            ${POWER_CATALOG.map(cat => `
+              <div class="border border-[#EFE8DF] rounded-xl p-3 bg-white space-y-1.5">
+                <div class="text-[11px] font-extrabold text-[#D94E1F] uppercase tracking-wider">${cat.group}</div>
+                ${cat.items.map(([key, label]) => `
+                  <label class="flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-[#FDFBF7] cursor-pointer">
+                    <span class="font-semibold text-slate-700">${label}</span>
+                    <input id="bpwr_${key}" type="checkbox" class="w-4 h-4 accent-[#D94E1F] shrink-0" />
+                  </label>
+                `).join("")}
+              </div>
+            `).join("")}
+          </div>
+
+          <button onclick="saveBulkRolePowers()" class="w-full py-2.5 rounded-xl bg-[#4F46E5] text-white font-bold text-sm">⚡ Apply Powers to All Users in Selected Role</button>
+        </div>
+      `);
+    }
+
+    function setAllBulkCheckboxes(state) {
+      POWER_CATALOG.forEach(cat => cat.items.forEach(([key]) => {
+        const el = document.getElementById("bpwr_" + key);
+        if (el) el.checked = !!state;
+      }));
+    }
+
+    async function saveBulkRolePowers() {
+      const targetRole = document.getElementById("bulkRoleSel").value;
+      if (!confirm(`Apply these exact 26 power settings to ALL "${targetRole}" users? (You can still adjust individual users afterwards.)`)) return;
+      const updated = {};
+      POWER_CATALOG.forEach(cat => cat.items.forEach(([key]) => {
+        const el = document.getElementById("bpwr_" + key);
+        updated[key] = el ? !!el.checked : false;
+      }));
+      const r = await apiCall("bulkUpdateRolePermissions", { requesterRole: currentUser.role, targetRole, permissions: updated });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); switchTab("users"); }
+    }
+
+    function buildResultSheetHtml(mode) {
+      const cfg = (appData && appData.config) || {};
+      const inst = cfg.INSTITUTION_NAME || "Kasturba Medical College, Manipal";
+      const batch = cfg.BATCH_NAME || "PhD MET 2026-27 Batch 2";
+      const apps = (appData.applications || []).slice();
+      const titleLabel = mode === "guide" ? "Guide-Wise PhD Interview Result Sheet" : "Candidate-Wise PhD Interview Result Sheet";
+
+      const groups = {};
+      apps.forEach(a => {
+        const key = mode === "guide" ? (a.Guide_Emp_Code || a.Guide_Name) : a.Application_Number;
+        const gTitle = mode === "guide"
+          ? `${a.Guide_Name} (${a.Guide_Emp_Code})`
+          : `${a.Candidate_Name} (${a.Application_Number}) — ${a.Mode}`;
+        if (!groups[key]) groups[key] = { title: gTitle, sortKey: stripNamePrefix(gTitle), items: [] };
+        groups[key].items.push(a);
+      });
+      const sortedGroups = Object.values(groups).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+
+      return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>${titleLabel} - ${batch}</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #1E293B; margin: 22px; font-size: 10pt; }
+    h1 { color: #D94E1F; font-size: 15pt; margin: 0 0 3px 0; }
+    h2 { color: #6B3E26; font-size: 11pt; margin: 16px 0 6px 0; border-bottom: 2px solid #D94E1F; padding-bottom: 2px; }
+    .sub { font-size: 9pt; color: #475569; margin-bottom: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 8.5pt; }
+    th { background: #D94E1F; color: #FFFFFF; padding: 5px 7px; text-align: left; border: 1px solid #C84318; }
+    td { padding: 5px 7px; border: 1px solid #D6CFC7; vertical-align: top; }
+    tr:nth-child(even) td { background: #FAF7F2; }
+    .sig { margin-top: 28px; display: flex; justify-content: space-between; font-size: 9pt; }
+    @media print { body { margin: 10mm; } h2 { page-break-after: avoid; } tr { page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <h1>${inst}</h1>
+  <div class="sub"><b>${titleLabel}</b> &nbsp;|&nbsp; ${batch} &nbsp;|&nbsp; Generated: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</div>
+  ${sortedGroups.map(g => {
+    const rows = g.items.slice().sort((a, b) => Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0));
+    return `
+      <h2>${g.title} (${rows.length})</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Pref</th><th>Candidate (App No)</th><th>Mode</th><th>Proposal ID &amp; Topic</th><th>Guide</th>
+            <th>MET (35)</th><th>Domain (35)</th><th>Intent (30)</th><th>Total (100)</th><th>Status</th><th>Allotted</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(a => `<tr>
+            <td>P${a.Preference_Rank}</td>
+            <td><b>${a.Candidate_Name}</b><br/>${a.Application_Number}</td>
+            <td>${a.Mode}</td>
+            <td><b>${a.Proposal_ID}</b><br/>${a.Topic_Title || ''}</td>
+            <td>${a.Guide_Name}</td>
+            <td>${a.MET_Marks_35 !== "" ? Number(a.MET_Marks_35 || 0).toFixed(2) : "-"}</td>
+            <td>${a.Domain_Marks_35 !== "" ? a.Domain_Marks_35 : "-"}</td>
+            <td>${a.Intent_Marks_30 !== "" ? a.Intent_Marks_30 : "-"}</td>
+            <td><b>${a.Total_Marks_100 !== "" ? a.Total_Marks_100 : "-"}</b></td>
+            <td><b>${a.Guide_Decision || "NOT INTERVIEWED"}</b></td>
+            <td>${a.Final_Allotted === "YES" ? "LOCKED" : (a.Candidate_Acceptance || "-")}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
+  }).join("")}
+  <div class="sig">
+    <div>Signature of Research Guide / Panel</div>
+    <div>Signature of PhD Coordinator / Dean, ${inst}</div>
+  </div>
+</body>
+</html>`;
+    }
+
+    function printResultSheetPDF(mode) {
+      const w = window.open("", "_blank");
+      if (!w) { showToast("Please allow pop-ups to Print / Save PDF.", true); return; }
+      w.document.open();
+      w.document.write(buildResultSheetHtml(mode));
+      w.document.close();
+      w.focus();
+      setTimeout(() => w.print(), 350);
+    }
+
+    function downloadResultSheetWord(mode) {
+      const docHtml = buildResultSheetHtml(mode);
+      const blob = new Blob(["﻿", docHtml], { type: "application/msword" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `KMC_PhD_Results_${mode === 'guide' ? 'GuideWise' : 'CandidateWise'}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Word Result Sheet (.doc) downloaded!");
+    }
+
+    loadPublicBranding();
 
     // Check if opened via Email Password Reset Link (?resetToken=...)
     const urlParams = new URLSearchParams(window.location.search);
