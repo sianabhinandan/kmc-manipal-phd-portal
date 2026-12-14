@@ -233,7 +233,8 @@
         ["send_bulk_credentials", "Send Bulk Credential Emails"],
         ["configure_field_rules", "Configure Mandatory vs. Optional Fields"],
         ["toggle_portal_shutdown", "Shut Down / Reopen Portal"],
-        ["archive_reset_session", "Archive & Reset for Next Session"]
+        ["archive_reset_session", "Archive & Reset for Next Session"],
+        ["manage_deadlines", "Create & Manage Custom Deadlines / Countdowns"]
       ]}
     ];
 
@@ -288,14 +289,14 @@
           password: document.getElementById("loginPass").value
         });
         if (!res.success) { err.textContent = res.error; err.classList.remove("hidden-el"); }
-        else { currentUser = res.user; sessionStorage.setItem("kmc_user", JSON.stringify(currentUser)); initAppShell(); }
+        else { currentUser = res.user; localStorage.setItem("kmc_user", JSON.stringify(currentUser)); initAppShell(); }
       } catch (ex) { err.textContent = "Connection error. Check Apps Script URL."; err.classList.remove("hidden-el"); }
       btn.textContent = "Sign In to Portal";
       btn.disabled = false;
     });
 
     function logout() {
-      sessionStorage.removeItem("kmc_user");
+      localStorage.removeItem("kmc_user");
       currentUser = null;
       document.getElementById("appShell").classList.add("hidden-el");
       document.getElementById("loginView").classList.remove("hidden-el");
@@ -303,13 +304,13 @@
 
     function openRecoverModal() {
       openModal("Recover Login Credentials", `
-        <p class="text-xs text-slate-600 mb-3">Enter your registered Email Address or User ID. Your credentials will be emailed immediately.</p>
+        <p class="text-xs text-slate-600 mb-3">Enter your registered Email Address or User ID. A secure one-time Password Reset Link (valid for 30 minutes) will be emailed to you.</p>
         <input id="recId" type="text" placeholder="Email or User ID" class="w-full px-3 py-2 border rounded-xl text-sm mb-3" />
         <button onclick="submitRecover()" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-sm">Send Credentials</button>
       `);
     }
     async function submitRecover() {
-      const res = await apiCall("recoverPassword", { identifier: document.getElementById("recId").value });
+      const res = await apiCall("recoverPassword", { identifier: document.getElementById("recId").value, portalUrl: PORTAL_CONFIG.PORTAL_URL });
       showToast(res.success ? res.message : res.error, !res.success);
       if (res.success) closeModal();
     }
@@ -401,7 +402,7 @@
       appData = res;
       if (res.permissions && currentUser) {
         currentUser.permissions = res.permissions;
-        sessionStorage.setItem("kmc_user", JSON.stringify(currentUser));
+        localStorage.setItem("kmc_user", JSON.stringify(currentUser));
         renderNavTabs();
       }
       updateNotifUI();
@@ -441,6 +442,103 @@
       else if (activeTab === "profile") el.innerHTML = renderProfile();
     }
 
+
+    function parseISTDateTime(str) {
+      // Expected dd-mm-yyyy HH:mm or dd-mm-yyyy
+      const m = /^(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/.exec(String(str || "").trim());
+      if (!m) return null;
+      const iso = `${m[3]}-${m[2]}-${m[1]}T${m[4] || "23"}:${m[5] || "59"}:00+05:30`;
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    function renderDeadlinesSection() {
+      const list = (appData && appData.deadlines) || [];
+      const canManage = can("manage_deadlines");
+      if (!list.length && !canManage) return "";
+      return `
+        <div class="card-warm p-5 space-y-3 border-l-4 border-l-[#D94E1F]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-extrabold text-[#D94E1F] uppercase tracking-wider">⏳ Live Deadlines &amp; Countdowns (IST)</div>
+              <div class="text-[11px] text-slate-500">Important submission and evaluation cutoffs for your role.</div>
+            </div>
+            ${canManage ? `<button onclick="openAddDeadlineModal()" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">➕ Add Countdown</button>` : ''}
+          </div>
+          ${list.length ? `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${list.map(d => `
+              <div class="p-3.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] flex flex-col justify-between gap-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-extrabold text-sm text-slate-800">${d.Title}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">${d.Description || ''}</div>
+                  </div>
+                  ${canManage ? `<button onclick="removeDeadline('${d.Deadline_ID}')" class="text-slate-400 hover:text-red-600 text-xs font-bold" title="Remove">✕</button>` : ''}
+                </div>
+                <div class="flex items-center justify-between pt-2 border-t border-[#EFE8DF] text-xs">
+                  <span class="text-[10px] font-bold text-slate-500">Due: ${d.Due_DateTime_IST} IST</span>
+                  <span class="live-cd font-extrabold text-[#D94E1F]" data-due="${d.Due_DateTime_IST}">--</span>
+                </div>
+              </div>
+            `).join("")}
+          </div>` : `<div class="text-xs text-slate-400">No active countdowns yet. Click "➕ Add Countdown" to create one for Candidates, Guides, or Office Staff.</div>`}
+        </div>
+      `;
+    }
+
+    function updateLiveCountdowns() {
+      const els = document.querySelectorAll(".live-cd");
+      if (!els.length) return;
+      const now = Date.now();
+      els.forEach(el => {
+        const dt = parseISTDateTime(el.getAttribute("data-due"));
+        if (!dt) { el.textContent = "Invalid Date"; return; }
+        const diff = dt.getTime() - now;
+        if (diff <= 0) { el.textContent = "Expired"; el.className = "live-cd font-extrabold text-red-600"; return; }
+        const days = Math.floor(diff / 86400000);
+        const hrs = Math.floor((diff % 86400000) / 3600000);
+        const mins = Math.floor((diff % 3600000) / 60000);
+        const secs = Math.floor((diff % 60000) / 1000);
+        el.textContent = `${days}d ${hrs}h ${mins}m ${secs}s`;
+      });
+    }
+    setInterval(updateLiveCountdowns, 1000);
+
+    function openAddDeadlineModal() {
+      openModal("Create New Deadline / Countdown", `
+        <div class="space-y-3 text-sm">
+          <div><label class="block text-xs font-bold text-slate-500 mb-1">Title</label><input id="dlTitle" placeholder="e.g. CV & Document Upload Deadline" class="w-full px-3 py-2 border rounded-xl" /></div>
+          <div><label class="block text-xs font-bold text-slate-500 mb-1">Target Audience</label>
+            <select id="dlTarget" class="w-full px-3 py-2 border rounded-xl font-semibold">
+              <option value="ALL">ALL Users</option><option value="CANDIDATE">Candidates Only</option>
+              <option value="GUIDE">Guides Only</option><option value="OFFICE">PhD Office Staff Only</option>
+            </select>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-500 mb-1">Due Date &amp; Time IST (dd-mm-yyyy HH:mm)</label><input id="dlDue" placeholder="e.g. 15-12-2026 17:00" class="w-full px-3 py-2 border rounded-xl font-semibold" /></div>
+          <div><label class="block text-xs font-bold text-slate-500 mb-1">Short Instructions (Optional)</label><input id="dlDesc" placeholder="e.g. Upload CV & Scorecards before interviews" class="w-full px-3 py-2 border rounded-xl" /></div>
+          <button onclick="submitDeadline()" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold">Save Countdown</button>
+        </div>
+      `);
+    }
+    async function submitDeadline() {
+      const r = await apiCall("saveDeadline", {
+        requesterRole: currentUser.role, requesterName: currentUser.name,
+        title: document.getElementById("dlTitle").value.trim(),
+        targetRole: document.getElementById("dlTarget").value,
+        dueDateTimeIST: document.getElementById("dlDue").value.trim(),
+        description: document.getElementById("dlDesc").value.trim()
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
+    }
+    async function removeDeadline(deadlineId) {
+      if (!confirm("Remove this countdown?")) return;
+      const r = await apiCall("deleteDeadline", { requesterRole: currentUser.role, deadlineId });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
     function renderOverview() {
       const cfg = appData.config || {};
       const apps = appData.applications || [];
@@ -450,7 +548,7 @@
       const activeCoOrgs = (appData.memberRooms || []).filter(m => String(m.Active).toUpperCase() === "YES").length;
 
       let actionButtons = "";
-      if (currentUser.role === "SUPER_ADMIN" || currentUser.role === "COORDINATOR" || currentUser.role === "OBSERVER") {
+      if (currentUser.role === "SUPER_ADMIN" || currentUser.role === "ADMIN" || currentUser.role === "COORDINATOR" || currentUser.role === "OBSERVER") {
         const btns = [];
         if (can("sync_match_data")) btns.push(`<button onclick="runSync()" class="btn-pill bg-[#5C3A21]">🔄 Sync & Match (Pref 1-10)</button>`);
         if (can("init_drive_folders")) btns.push(`<button onclick="runDriveInit()" class="btn-pill bg-[#0F766E]">📁 Init Drive Folders</button>`);
@@ -489,6 +587,9 @@
           </div>
           <div class="flex flex-wrap gap-2.5 max-w-2xl">${actionButtons}</div>
         </div>
+
+        <!-- Live Deadlines & Countdowns -->
+        ${renderDeadlinesSection()}
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div class="card-warm p-5 flex items-center gap-4">
@@ -1379,10 +1480,18 @@
     }
 
     let cachedUsersList = [];
+    let revealPasswordsState = false;
+    function toggleRevealPasswords() { revealPasswordsState = !revealPasswordsState; switchTab("users"); }
+    async function protectAllPasswords() {
+      if (!confirm("Encrypt / protect ALL plain-text passwords in Users_Auth so they are no longer readable in Google Sheets?")) return;
+      const r = await apiCall("encryptAllPasswords", { requesterRole: currentUser.role });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) switchTab("users");
+    }
 
     async function renderUsersView(el) {
       el.innerHTML = `<div class="card-warm p-6 text-center text-sm text-slate-400">Loading user directory...</div>`;
-      const res = await apiCall("getAllUsers", { requesterRole: currentUser.role });
+      const res = await apiCall("getAllUsers", { requesterRole: currentUser.role, revealPasswords: revealPasswordsState });
       if (!res.success) { el.innerHTML = `<div class="card-warm p-6 text-sm text-red-600 font-semibold">${res.error}</div>`; return; }
       cachedUsersList = res.users || [];
       const isSuper = currentUser.role === "SUPER_ADMIN";
@@ -1393,6 +1502,7 @@
             <div class="flex flex-wrap gap-2">
               ${can("add_office_staff") ? `<button onclick="openAddStaffModal()" class="btn-pill bg-[#0369A1]">➕ Add Office Staff</button>` : ''}
               ${can("randomize_passwords") ? `<button onclick="randomizePasswords()" class="btn-pill bg-[#D94E1F]">🎲 Generate Random Passwords</button>` : ''}
+              ${isSuper ? `<button onclick="protectAllPasswords()" class="btn-pill bg-[#5C3A21]">🔐 Protect All Passwords</button><button onclick="toggleRevealPasswords()" class="btn-pill bg-[#334155]">${revealPasswordsState ? '🙈 Hide Passwords' : '👁️ Reveal Passwords'}</button>` : ''}
             </div>
           </div>
           <div class="overflow-x-auto max-h-[65vh]">
@@ -1410,7 +1520,7 @@
                     <td class="p-2.5">${u.Email || '-'}</td>
                     <td class="p-2.5 font-mono font-bold text-[#D94E1F]">${u.Password}</td>
                     <td class="p-2.5 text-slate-400">${u.Last_Login || '-'}</td>
-                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 24 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/24)</button>`}</td>` : ''}
+                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 25 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/25)</button>`}</td>` : ''}
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -1589,6 +1699,33 @@
               <button onclick="changePass()" class="btn-pill bg-[#D94E1F]">Update Password</button>
             </div>
           </div>
+          <!-- Publications Sync (Scopus & ORCID) -->
+          <div class="card-warm p-6 space-y-4 border-l-4 border-l-[#0369A1]">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-800">📚 My Research Publications (Scopus &amp; ORCID Sync)</h3>
+                <p class="text-xs text-slate-500">Enter your Scopus Author ID and/or ORCID ID to automatically fetch and save your publications to your profile.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-bold">${(currentUser.publications || []).length} Synced</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <input id="profScopus" value="${currentUser.scopusId || ''}" placeholder="Scopus Author ID (e.g. 55574195620)" class="px-3 py-2 border rounded-xl font-semibold" />
+              <input id="profOrcid" value="${currentUser.orcidId || ''}" placeholder="ORCID ID (e.g. 0000-0002-1825-0097)" class="px-3 py-2 border rounded-xl font-semibold" />
+              <button onclick="syncMyPublications()" class="btn-pill bg-[#0369A1] justify-center">🔄 Sync Publications</button>
+            </div>
+            <div class="divide-y text-xs max-h-60 overflow-y-auto">
+              ${(currentUser.publications || []).length ? (currentUser.publications || []).map((p, idx) => `
+                <div class="py-2 flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-slate-800">${idx + 1}. ${p.title}</div>
+                    <div class="text-[11px] text-slate-500">${p.journal || 'Journal'} ${p.year ? `(${p.year})` : ''} • <span class="text-[#D94E1F] font-semibold">${p.source}</span></div>
+                  </div>
+                  ${p.doi ? `<a href="https://doi.org/${p.doi}" target="_blank" class="text-sky-700 font-bold underline shrink-0">DOI ↗</a>` : ''}
+                </div>
+              `).join("") : `<div class="py-3 text-slate-400">No publications synced yet. Enter your Scopus or ORCID ID above and click Sync.</div>`}
+            </div>
+          </div>
+
           ${adminControls}
         </div>
       `;
@@ -1599,6 +1736,12 @@
     async function saveOfficialLink() { const r = await apiCall("saveOfficialTeamsLink", { requesterRole: currentUser.role, teamsLink: document.getElementById("officialTeamsInput").value }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function addNewCoOrg() { const r = await apiCall("addCoOrganizer", { requesterRole: currentUser.role }); showToast(r.success ? r.message : r.error, !r.success); refreshData(); }
     async function saveCoOrg(id) { const r = await apiCall("updateCoOrganizer", { requesterRole: currentUser.role, memberId: id, memberName: document.getElementById("mName_"+id).value, email: document.getElementById("mEmail_"+id).value, roomName: document.getElementById("mRoom_"+id).value, active: document.getElementById("mAct_"+id).value }); showToast(r.success ? r.message : r.error, !r.success); }
+    let manualRosterOverrides = {}; // key: "date|shiftIdx|roomIdx" -> memberId
+    let useManualRosterMode = false;
+    function toggleManualRosterMode(checked) { useManualRosterMode = !!checked; updateSlotPreview(); }
+    function setManualAssignment(key, memberId) { manualRosterOverrides[key] = memberId; updateSlotPreview(); }
+    function resetManualOverrides() { manualRosterOverrides = {}; updateSlotPreview(); }
+
     function readSimulatorInputs() {
       return {
         datesCsv: (document.getElementById("slotDatesInput")?.value || "").trim(),
@@ -1670,10 +1813,18 @@
           const usedHere = new Set();
           const assignments = [];
           for (let rIdx = 0; rIdx < roomCount; rIdx++) {
-            const cands = members.filter(m => !usedHere.has(m.Member_ID) && dayShiftsUsed[m.Member_ID] < sc.maxShiftsPerDay)
-              .sort((a, b) => (dayShiftsUsed[a.Member_ID] - dayShiftsUsed[b.Member_ID]) || (totalShiftsAssigned[a.Member_ID] - totalShiftsAssigned[b.Member_ID]));
-            if (!cands.length) { unstaffedShifts++; break; }
-            const chosen = cands[0];
+            const ovKey = `${dStr}|${shiftBlocks.length}|${rIdx}`;
+            let chosen = null;
+            if (useManualRosterMode && manualRosterOverrides[ovKey]) {
+              if (manualRosterOverrides[ovKey] === "UNASSIGNED") continue;
+              chosen = members.find(m => String(m.Member_ID) === String(manualRosterOverrides[ovKey])) || null;
+            }
+            if (!chosen) {
+              const cands = members.filter(m => !usedHere.has(m.Member_ID) && (useManualRosterMode || dayShiftsUsed[m.Member_ID] < sc.maxShiftsPerDay))
+                .sort((a, b) => (dayShiftsUsed[a.Member_ID] - dayShiftsUsed[b.Member_ID]) || (totalShiftsAssigned[a.Member_ID] - totalShiftsAssigned[b.Member_ID]));
+              if (!cands.length) { unstaffedShifts++; break; }
+              chosen = cands[0];
+            }
             usedHere.add(chosen.Member_ID);
             dayShiftsUsed[chosen.Member_ID]++;
             totalShiftsAssigned[chosen.Member_ID]++;
@@ -1741,6 +1892,15 @@
           </div>
         </div>
 
+        <!-- Manual Override Toggle Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FFF5EE] border border-[#F8D5C4] text-xs">
+          <label class="flex items-center gap-2 font-extrabold text-[#D94E1F] cursor-pointer">
+            <input type="checkbox" onchange="toggleManualRosterMode(this.checked)" ${useManualRosterMode ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F]" />
+            <span>🎛️ Enable Manual Duty Charter Mode (Assign any member to any shift/room freely, even 2+ shifts/day)</span>
+          </label>
+          ${useManualRosterMode ? `<button type="button" onclick="resetManualOverrides()" class="px-2.5 py-1 rounded-lg bg-white border border-[#D94E1F] text-[#D94E1F] font-bold">↺ Reset to Auto</button>` : ''}
+        </div>
+
         <!-- Hourly / Shift-by-Shift Roster Preview -->
         <div class="space-y-3">
           ${sim.days.map(d => `
@@ -1753,12 +1913,28 @@
                 <table class="w-full text-xs text-left bg-white">
                   <thead class="text-slate-400 uppercase border-b"><tr><th class="p-2">Session</th><th class="p-2">Shift Window (IST)</th><th class="p-2">Assigned Office Members &amp; Breakout Rooms</th><th class="p-2">Slots</th></tr></thead>
                   <tbody class="divide-y">
-                    ${d.shiftBlocks.map(sb => `<tr>
-                      <td class="p-2 font-bold text-slate-600">${sb.blockLabel}</td>
-                      <td class="p-2 font-bold">${sb.timeRange}</td>
-                      <td class="p-2">${sb.assignments.length ? sb.assignments.map(a => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#D94E1F] font-semibold">${a.member.Member_Name} (${a.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400 italic">No staff left under Max Shifts/Day cap</span>'}</td>
-                      <td class="p-2 font-bold">${sb.assignments.length * sb.slots.length}</td>
-                    </tr>`).join("")}
+                    ${d.shiftBlocks.map((sb, sbIdx) => {
+                      const roomCnt = sb.blockLabel === "Morning" ? sim.sc.morningCount : sim.sc.afternoonCount;
+                      let assignHtml = "";
+                      if (useManualRosterMode) {
+                        const selects = [];
+                        for (let rIdx = 0; rIdx < roomCnt; rIdx++) {
+                          const ovKey = `${d.date}|${sbIdx}|${rIdx}`;
+                          const curAssigned = sb.assignments.find(a => a.room === `Breakout Room ${rIdx + 1}`);
+                          const curId = manualRosterOverrides[ovKey] || (curAssigned ? curAssigned.member.Member_ID : "UNASSIGNED");
+                          selects.push(`<span class="inline-flex items-center gap-1 mr-2 mb-1 bg-orange-50 px-2 py-1 rounded-lg border border-orange-200"><b class="text-[10px] text-[#D94E1F]">R${rIdx+1}:</b><select onchange="setManualAssignment('${ovKey}', this.value)" class="bg-white border rounded px-1.5 py-0.5 text-[11px] font-semibold"><option value="UNASSIGNED">-- Off --</option>${sim.members.map(m => `<option value="${m.Member_ID}" ${String(curId)===String(m.Member_ID)?'selected':''}>${m.Member_Name}</option>`).join("")}</select></span>`);
+                        }
+                        assignHtml = selects.join("");
+                      } else {
+                        assignHtml = sb.assignments.length ? sb.assignments.map(a => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#D94E1F] font-semibold">${a.member.Member_Name} (${a.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400 italic">No staff left under Max Shifts/Day cap</span>';
+                      }
+                      return `<tr>
+                        <td class="p-2 font-bold text-slate-600">${sb.blockLabel}</td>
+                        <td class="p-2 font-bold">${sb.timeRange}</td>
+                        <td class="p-2">${assignHtml}</td>
+                        <td class="p-2 font-bold">${sb.assignments.length * sb.slots.length}</td>
+                      </tr>`;
+                    }).join("")}
                   </tbody>
                 </table>
               </div>
@@ -1898,13 +2074,22 @@
       if (!inp.datesCsv) { showToast("Enter at least one interview date.", true); return; }
       if (!confirm("Save this simulated roster and rebuild all unbooked interview slots? (Already-booked interviews will NOT be deleted.)")) return;
       showToast("Generating custom slots...");
+      let manualSchedule = null;
+      if (useManualRosterMode) {
+        const sim = computeRosterSimulation();
+        manualSchedule = [];
+        sim.days.forEach(d => d.shiftBlocks.forEach(sb => sb.slots.forEach(tb => sb.assignments.forEach(a => {
+          manualSchedule.push({ date: d.date, start: tb.start, end: tb.end, memberId: a.member.Member_ID, memberName: a.member.Member_Name, room: a.room });
+        }))));
+      }
       const r = await apiCall("generateInterviewSlots", {
         requesterRole: currentUser.role,
         datesCsv: inp.datesCsv,
         reportingDeadline: inp.reportingDeadline,
         guideSlotLockDate: inp.guideSlotLockDate,
         clearOldUnbooked: true,
-        slotConfig: inp.slotConfig
+        slotConfig: inp.slotConfig,
+        manualSchedule
       });
       showToast(r.success ? r.message : r.error, !r.success);
       refreshData();
@@ -1938,7 +2123,7 @@
         if (r.success) {
           currentUser.designation = desig; currentUser.department = dept; currentUser.email = email; currentUser.phone = ph;
           if (r.photoUrl) currentUser.photoUrl = r.photoUrl;
-          sessionStorage.setItem("kmc_user", JSON.stringify(currentUser));
+          localStorage.setItem("kmc_user", JSON.stringify(currentUser));
           updateTopAvatar();
           refreshData();
         }
@@ -1984,7 +2169,7 @@
           <input id="stId" placeholder="Staff User ID (e.g. STAFF01)" class="w-full px-3 py-2 border rounded-xl" />
           <input id="stName" placeholder="Full Name" class="w-full px-3 py-2 border rounded-xl" />
           <select id="stRole" class="w-full px-3 py-2 border rounded-xl font-semibold">
-            <option value="COORDINATOR">COORDINATOR</option><option value="OBSERVER">OBSERVER</option><option value="SUPER_ADMIN">SUPER_ADMIN</option>
+            <option value="ADMIN">ADMIN (Toggleable Powers)</option><option value="COORDINATOR">COORDINATOR</option><option value="OBSERVER">OBSERVER</option><option value="SUPER_ADMIN">SUPER_ADMIN</option>
           </select>
           <input id="stEmail" type="email" placeholder="Official Email (@manipal.edu)" class="w-full px-3 py-2 border rounded-xl" />
           <input id="stPhone" placeholder="Phone Number" class="w-full px-3 py-2 border rounded-xl" />
@@ -2047,8 +2232,45 @@
     function openModal(title, html) { document.getElementById("modalTitle").textContent = title; document.getElementById("modalBody").innerHTML = html; document.getElementById("modalOverlay").classList.remove("hidden-el"); }
     function closeModal() { document.getElementById("modalOverlay").classList.add("hidden-el"); }
 
-    const saved = sessionStorage.getItem("kmc_user");
-    if (saved) { currentUser = JSON.parse(saved); initAppShell(); }
+    async function syncMyPublications() {
+      const scopusId = document.getElementById("profScopus").value.trim();
+      const orcidId = document.getElementById("profOrcid").value.trim();
+      if (!scopusId && !orcidId) { showToast("Enter a Scopus Author ID or ORCID ID first.", true); return; }
+      showToast("Syncing publications from Scopus / ORCID...");
+      const r = await apiCall("syncPublications", { userId: currentUser.userId, scopusId, orcidId });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) {
+        currentUser.scopusId = scopusId;
+        currentUser.orcidId = orcidId;
+        currentUser.publications = r.publications || [];
+        localStorage.setItem("kmc_user", JSON.stringify(currentUser));
+        renderActiveView();
+      }
+    }
+
+    async function submitResetToken(token) {
+      const np = document.getElementById("rstNewPass").value.trim();
+      const r = await apiCall("resetPasswordWithToken", { token, newPassword: np });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) {
+        closeModal();
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
+    // Check if opened via Email Password Reset Link (?resetToken=...)
+    const urlParams = new URLSearchParams(window.location.search);
+    const resetTok = urlParams.get("resetToken");
+    if (resetTok) {
+      openModal("Set New Password", `
+        <p class="text-xs text-slate-600 mb-3">Enter your new password below to complete your password reset.</p>
+        <input id="rstNewPass" type="password" placeholder="New Password (min 4 chars)" class="w-full px-3 py-2 border rounded-xl text-sm mb-3" />
+        <button onclick="submitResetToken('${resetTok}')" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-sm">Save New Password</button>
+      `);
+    } else {
+      const saved = localStorage.getItem("kmc_user");
+      if (saved) { currentUser = JSON.parse(saved); initAppShell(); }
+    }
   </script>
 </body>
 </html>
