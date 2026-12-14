@@ -1502,7 +1502,7 @@
             <div class="flex flex-wrap gap-2">
               ${can("add_office_staff") ? `<button onclick="openAddStaffModal()" class="btn-pill bg-[#0369A1]">➕ Add Office Staff</button>` : ''}
               ${can("randomize_passwords") ? `<button onclick="randomizePasswords()" class="btn-pill bg-[#D94E1F]">🎲 Generate Random Passwords</button>` : ''}
-              ${isSuper ? `<button onclick="protectAllPasswords()" class="btn-pill bg-[#5C3A21]">🔐 Protect All Passwords</button><button onclick="toggleRevealPasswords()" class="btn-pill bg-[#334155]">${revealPasswordsState ? '🙈 Hide Passwords' : '👁️ Reveal Passwords'}</button>` : ''}
+              ${isSuper ? `<button onclick="syncAllUsersPublications()" class="btn-pill bg-[#0F766E]">📚 Sync Latest Publications (All)</button><button onclick="protectAllPasswords()" class="btn-pill bg-[#5C3A21]">🔐 Protect All Passwords</button><button onclick="toggleRevealPasswords()" class="btn-pill bg-[#334155]">${revealPasswordsState ? '🙈 Hide Passwords' : '👁️ Reveal Passwords'}</button>` : ''}
             </div>
           </div>
           <div class="overflow-x-auto max-h-[65vh]">
@@ -1708,9 +1708,14 @@
               </div>
               <span class="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-bold">${(currentUser.publications || []).length} Synced</span>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <input id="profScopus" value="${currentUser.scopusId || ''}" placeholder="Scopus Author ID (e.g. 55574195620)" class="px-3 py-2 border rounded-xl font-semibold" />
-              <input id="profOrcid" value="${currentUser.orcidId || ''}" placeholder="ORCID ID (e.g. 0000-0002-1825-0097)" class="px-3 py-2 border rounded-xl font-semibold" />
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+              <input id="profScopus" value="${currentUser.scopusId || ''}" placeholder="Scopus Author ID (Optional)" class="px-3 py-2 border rounded-xl font-semibold" />
+              <input id="profOrcid" value="${currentUser.orcidId || ''}" placeholder="ORCID ID or URL (Optional)" class="px-3 py-2 border rounded-xl font-semibold" />
+              <select id="profPubSource" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
+                <option value="BOTH">Sync: Both (Auto-Omit Duplicates)</option>
+                <option value="SCOPUS">Sync: Scopus Only</option>
+                <option value="ORCID">Sync: ORCID Only</option>
+              </select>
               <button onclick="syncMyPublications()" class="btn-pill bg-[#0369A1] justify-center">🔄 Sync Publications</button>
             </div>
             <div class="divide-y text-xs max-h-60 overflow-y-auto">
@@ -2169,7 +2174,7 @@
           <input id="stId" placeholder="Staff User ID (e.g. STAFF01)" class="w-full px-3 py-2 border rounded-xl" />
           <input id="stName" placeholder="Full Name" class="w-full px-3 py-2 border rounded-xl" />
           <select id="stRole" class="w-full px-3 py-2 border rounded-xl font-semibold">
-            <option value="ADMIN">ADMIN (Toggleable Powers)</option><option value="COORDINATOR">COORDINATOR</option><option value="OBSERVER">OBSERVER</option><option value="SUPER_ADMIN">SUPER_ADMIN</option>
+            <option value="ADMIN">ADMIN</option><option value="COORDINATOR">COORDINATOR</option><option value="OBSERVER">OBSERVER</option><option value="SUPER_ADMIN">SUPER_ADMIN</option>
           </select>
           <input id="stEmail" type="email" placeholder="Official Email (@manipal.edu)" class="w-full px-3 py-2 border rounded-xl" />
           <input id="stPhone" placeholder="Phone Number" class="w-full px-3 py-2 border rounded-xl" />
@@ -2235,17 +2240,27 @@
     async function syncMyPublications() {
       const scopusId = document.getElementById("profScopus").value.trim();
       const orcidId = document.getElementById("profOrcid").value.trim();
-      if (!scopusId && !orcidId) { showToast("Enter a Scopus Author ID or ORCID ID first.", true); return; }
-      showToast("Syncing publications from Scopus / ORCID...");
-      const r = await apiCall("syncPublications", { userId: currentUser.userId, scopusId, orcidId });
+      const source = document.getElementById("profPubSource")?.value || "BOTH";
+      if (!scopusId && !orcidId) { showToast("Enter either a Scopus Author ID or an ORCID ID (not both compulsory).", true); return; }
+      if (source === "SCOPUS" && !scopusId) { showToast("Enter your Scopus Author ID to sync from Scopus.", true); return; }
+      if (source === "ORCID" && !orcidId) { showToast("Enter your ORCID ID to sync from ORCID.", true); return; }
+      showToast("Syncing publications...");
+      const r = await apiCall("syncPublications", { userId: currentUser.userId, scopusId, orcidId, source });
       showToast(r.success ? r.message : r.error, !r.success);
       if (r.success) {
-        currentUser.scopusId = scopusId;
-        currentUser.orcidId = orcidId;
+        currentUser.scopusId = r.scopusId !== undefined ? r.scopusId : scopusId;
+        currentUser.orcidId = r.orcidId !== undefined ? r.orcidId : orcidId;
         currentUser.publications = r.publications || [];
         localStorage.setItem("kmc_user", JSON.stringify(currentUser));
         renderActiveView();
       }
+    }
+
+    async function syncAllUsersPublications() {
+      if (!confirm("Sync latest publications from Scopus / ORCID for all users who have saved their IDs? (Duplicates are automatically omitted.)")) return;
+      showToast("Syncing latest publications for all users...");
+      const r = await apiCall("syncAllPublications", { requesterRole: currentUser.role });
+      showToast(r.success ? r.message : r.error, !r.success);
     }
 
     async function submitResetToken(token) {
