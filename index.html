@@ -1785,6 +1785,32 @@
       if (r.success) switchTab("users");
     }
 
+    async function downloadCredentialsExcel() {
+      showToast("Preparing decrypted Mail-Merge Excel...");
+      const r = await apiCall("getAllUsers", { requesterRole: currentUser.role, revealPasswords: true });
+      if (!r.success) { showToast(r.error, true); return; }
+      const users = r.users || [];
+      const toRow = u => ({
+        User_ID: u.User_ID || "",
+        Name: u.Name || "",
+        Role: u.Role || "",
+        Email: u.Email || "",
+        Password: u.Password || "",
+        Department_Mode: u.Department || "",
+        Phone: u.Phone || ""
+      });
+      const guides = users.filter(u => String(u.Role).toUpperCase() === "GUIDE").map(toRow);
+      const candidates = users.filter(u => String(u.Role).toUpperCase() === "CANDIDATE").map(toRow);
+      const office = users.filter(u => !["GUIDE", "CANDIDATE"].includes(String(u.Role).toUpperCase())).map(toRow);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(guides), "Guides");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(candidates), "Candidates");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(office), "PhD_Office_Staff");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(users.map(toRow)), "All_Users");
+      XLSX.writeFile(wb, "KMC_Manipal_PhD_MailMerge_Credentials.xlsx");
+      showToast("Downloaded Mail-Merge Excel (decrypted) — Google Sheet stays encrypted!");
+    }
+
     async function renderUsersView(el) {
       el.innerHTML = `<div class="card-warm p-6 text-center text-sm text-slate-400">Loading user directory...</div>`;
       const res = await apiCall("getAllUsers", { requesterRole: currentUser.role, revealPasswords: revealPasswordsState });
@@ -1798,7 +1824,7 @@
             <div class="flex flex-wrap gap-2">
               ${can("add_office_staff") ? `<button onclick="openAddStaffModal()" class="btn-pill bg-[#0369A1]">➕ Add Office Staff</button>` : ''}
               ${can("randomize_passwords") ? `<button onclick="randomizePasswords()" class="btn-pill bg-[#D94E1F]">🎲 Generate Random Passwords</button>` : ''}
-              ${isSuper ? `<button onclick="openBulkRolePowersModal()" class="btn-pill bg-[#4F46E5]">⚡ Bulk Role Powers</button><button onclick="syncAllUsersPublications()" class="btn-pill bg-[#0F766E]">📚 Sync Latest Publications (All)</button><button onclick="protectAllPasswords()" class="btn-pill bg-[#5C3A21]">🔐 Protect All Passwords</button><button onclick="toggleRevealPasswords()" class="btn-pill bg-[#334155]">${revealPasswordsState ? '🙈 Hide Passwords' : '👁️ Reveal Passwords'}</button>` : ''}
+              ${isSuper ? `<button onclick="downloadCredentialsExcel()" class="btn-pill bg-emerald-600">📥 Download Credentials Excel (.xlsx)</button><button onclick="openBulkRolePowersModal()" class="btn-pill bg-[#4F46E5]">⚡ Bulk Role Powers</button><button onclick="syncAllUsersPublications()" class="btn-pill bg-[#0F766E]">📚 Sync Latest Publications (All)</button><button onclick="protectAllPasswords()" class="btn-pill bg-[#5C3A21]">🔐 Protect All Passwords</button><button onclick="toggleRevealPasswords()" class="btn-pill bg-[#334155]">${revealPasswordsState ? '🙈 Hide Passwords' : '👁️ Reveal Passwords'}</button>` : ''}
             </div>
           </div>
           <div class="overflow-x-auto max-h-[65vh]">
