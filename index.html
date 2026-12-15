@@ -1239,7 +1239,37 @@
       list.sort((a, b) => (a.Date_IST + a.Start_Time).localeCompare(b.Date_IST + b.Start_Time));
 
       let bodyHtml = "";
-      if (schedViewMode === "dayRoom") {
+      if (schedViewMode === "available") {
+        let freeList = allSlots.filter(s => String(s.Is_Booked).toUpperCase() !== "YES");
+        if (schedFilterDate !== "ALL") freeList = freeList.filter(s => s.Date_IST === schedFilterDate);
+        if (schedFilterRoom !== "ALL") freeList = freeList.filter(s => s.Breakout_Room_Name === schedFilterRoom);
+        if (schedFilterMember !== "ALL") freeList = freeList.filter(s => s.Member_Name === schedFilterMember);
+        freeList.sort((a, b) => (a.Date_IST + cleanTimeDisplay(a.Start_Time)).localeCompare(b.Date_IST + cleanTimeDisplay(b.Start_Time)));
+
+        const groupedFree = {};
+        freeList.forEach(s => {
+          const k = `${s.Date_IST} • ${s.Breakout_Room_Name || 'Room'}`;
+          if (!groupedFree[k]) groupedFree[k] = { date: s.Date_IST, room: s.Breakout_Room_Name || 'Room', items: [] };
+          groupedFree[k].items.push(s);
+        });
+        const gFreeArr = Object.values(groupedFree);
+        bodyHtml = gFreeArr.length ? `<div class="space-y-4">${gFreeArr.map(g => `
+          <div class="border border-emerald-200 rounded-xl overflow-hidden">
+            <div class="bg-emerald-50/70 px-4 py-2.5 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="font-extrabold text-sm text-emerald-950">📅 ${g.date} — <span class="text-emerald-700">🚪 ${g.room}</span></div>
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">🟢 ${g.items.length} Available Slot(s)</span>
+            </div>
+            <div class="p-3 bg-white grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+              ${g.items.map(s => `
+                <div class="p-2.5 rounded-xl border border-emerald-300 bg-emerald-50/60 text-emerald-900 text-center">
+                  <div class="text-xs font-extrabold">${cleanTimeDisplay(s.Start_Time)} – ${cleanTimeDisplay(s.End_Time)}</div>
+                  <div class="text-[10px] font-semibold text-emerald-700 mt-0.5 truncate" title="${s.Member_Name || ''}">👤 ${s.Member_Name || 'Staff'}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `).join("")}</div>` : `<div class="p-6 text-center text-slate-400 text-xs">No available (unbooked) slots match the selected filters.</div>`;
+      } else if (schedViewMode === "dayRoom") {
         // Group by Date -> Breakout Room
         const grouped = {};
         list.forEach(b => {
@@ -1308,6 +1338,7 @@
             </div>
             <div class="flex flex-wrap gap-1.5">
               <button onclick="setSchedView('dayRoom')" class="pill-tab border ${schedViewMode==='dayRoom'?'active border-[#D94E1F]':'border-slate-200'}">🗓️ Day &amp; Room Wise</button>
+              <button onclick="setSchedView('available')" class="pill-tab border ${schedViewMode==='available'?'active border-emerald-600 text-emerald-800 bg-emerald-50':'border-slate-200'}">🟢 Available Slots (${allSlots.length - bookedSlots.length})</button>
               <button onclick="setSchedView('mine')" class="pill-tab border ${schedViewMode==='mine'?'active border-[#D94E1F]':'border-slate-200'}">👤 My Allotted</button>
               <button onclick="setSchedView('flat')" class="pill-tab border ${schedViewMode==='flat'?'active border-[#D94E1F]':'border-slate-200'}">📋 All List</button>
             </div>
