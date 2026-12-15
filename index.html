@@ -1804,10 +1804,39 @@
     }
 
     async function downloadCredentialsExcel() {
-      showToast("Preparing decrypted Mail-Merge Excel...");
+      showToast("Preparing Preference-Filtered Mail-Merge Excel...");
       const r = await apiCall("getAllUsers", { requesterRole: currentUser.role, revealPasswords: true });
       if (!r.success) { showToast(r.error, true); return; }
       const users = r.users || [];
+      const apps = (appData && appData.applications) || [];
+      const limits = (appData && appData.guideLimits) || [];
+      const defaultLimit = Number((appData && appData.config && appData.config.DEFAULT_PREF_LIMIT) || 3);
+
+      // Map each Guide's current Max_Pref_Order
+      const guideLimitMap = {};
+      limits.forEach(g => {
+        guideLimitMap[String(g.Employee_Code || "").trim()] = Number(g.Max_Pref_Order || defaultLimit);
+      });
+
+      // Track each candidate's best (lowest) preference rank across ALL matches & within ACTIVE guide limits
+      const top3AppNos = new Set();
+      const activeEligibleAppNos = new Set();
+      const bestPrefByApp = {};
+
+      apps.forEach(a => {
+        const appNo = String(a.Application_Number || "").trim();
+        const emp = String(a.Guide_Emp_Code || "").trim();
+        const rank = Number(a.Preference_Rank || 99);
+        const maxAllowed = guideLimitMap[emp] !== undefined ? guideLimitMap[emp] : defaultLimit;
+        if (rank <= 3) top3AppNos.add(appNo);
+        if (rank <= maxAllowed) {
+          activeEligibleAppNos.add(appNo);
+          if (bestPrefByApp[appNo] === undefined || rank < bestPrefByApp[appNo]) {
+            bestPrefByApp[appNo] = rank;
+          }
+        }
+      });
+
       const toRow = u => ({
         User_ID: u.User_ID || "",
         Name: u.Name || "",
@@ -1815,18 +1844,30 @@
         Email: u.Email || "",
         Password: u.Password || "",
         Department_Mode: u.Department || "",
-        Phone: u.Phone || ""
+        Phone: u.Phone || "",
+        Best_Pref_Rank: bestPrefByApp[String(u.User_ID || "").trim()] || ""
       });
+
+      const allCandidates = users.filter(u => String(u.Role).toUpperCase() === "CANDIDATE");
+      const candTop3 = allCandidates.filter(u => top3AppNos.has(String(u.User_ID || "").trim())).map(toRow);
+      const candActiveEligible = allCandidates.filter(u => activeEligibleAppNos.has(String(u.User_ID || "").trim())).map(toRow);
+      const candNewlyAdded = allCandidates.filter(u => {
+        const id = String(u.User_ID || "").trim();
+        return activeEligibleAppNos.has(id) && !top3AppNos.has(id);
+      }).map(toRow);
+
       const guides = users.filter(u => String(u.Role).toUpperCase() === "GUIDE").map(toRow);
-      const candidates = users.filter(u => String(u.Role).toUpperCase() === "CANDIDATE").map(toRow);
       const office = users.filter(u => !["GUIDE", "CANDIDATE"].includes(String(u.Role).toUpperCase())).map(toRow);
+
       const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(candTop3), "Candidates_Top3_Only");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(candActiveEligible), "Candidates_Active_Eligible");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(candNewlyAdded), "Candidates_New_Pref4_Plus");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(guides), "Guides");
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(candidates), "Candidates");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(office), "PhD_Office_Staff");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(users.map(toRow)), "All_Users");
       XLSX.writeFile(wb, "KMC_Manipal_PhD_MailMerge_Credentials.xlsx");
-      showToast("Downloaded Mail-Merge Excel (decrypted) — Google Sheet stays encrypted!");
+      showToast(`Downloaded! Top-3: ${candTop3.length} | Active Eligible: ${candActiveEligible.length} | Newly Added (Pref 4+): ${candNewlyAdded.length}`);
     }
 
     async function renderUsersView(el) {
