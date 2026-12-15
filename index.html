@@ -99,8 +99,8 @@
             <div id="liveTimeIST" class="text-[10px] font-semibold text-[#D94E1F]">--:--:-- IST</div>
           </div>
 
-          <button onclick="openQuickGuide()" class="px-2.5 h-10 rounded-full bg-sky-50 text-sky-700 hover:bg-sky-100 flex items-center gap-1 text-xs font-bold transition" title="Quick Guide">
-            <span>❓</span><span class="hidden md:inline">Quick Guide</span>
+          <button onclick="openQuickGuide()" class="px-2.5 h-10 rounded-full bg-sky-50 text-sky-700 hover:bg-sky-100 flex items-center gap-1 text-xs font-bold transition" title="User Guidelines">
+            <span>📖</span><span class="hidden md:inline">User Guidelines</span>
           </button>
 
           <button onclick="toggleNotifDrawer()" class="relative w-10 h-10 rounded-full bg-[#FFF5EE] text-[#D94E1F] flex items-center justify-center hover:bg-[#FFE6D5] transition" title="Notifications">
@@ -346,14 +346,14 @@
       ],
       GUIDE: [
         { id: "overview", label: "🏠 Overview" },
-        { id: "applicants", label: "📋 Applicants & Slots" },
-        { id: "interviews", label: "🎥 Interviews & Marks" },
+        { id: "applicants", label: "📋 View Applications & Book Slots" },
+        { id: "interviews", label: "🎥 Join Interview & Enter Marks" },
         { id: "queries", label: "💬 Queries" },
         { id: "profile", label: "👤 Profile" }
       ],
       CANDIDATE: [
         { id: "overview", label: "🏠 Overview" },
-        { id: "documents", label: "📁 Documents & PT Form" },
+        { id: "documents", label: "📁 Upload Documents" },
         { id: "interviews", label: "🎥 My Interviews" },
         { id: "queries", label: "💬 Queries" },
         { id: "profile", label: "👤 Profile" }
@@ -378,10 +378,19 @@
       }
     }
 
+    function isCandidatePartTime() {
+      const m1 = String((currentUser && currentUser.department) || "").toLowerCase();
+      const m2 = String((appData && appData.candidate && appData.candidate["Mode of PhD"]) || "").toLowerCase();
+      return m1.includes("part") || m2.includes("part") || m1 === "pt" || m2 === "pt";
+    }
+
     function renderNavTabs() {
       let tabs = [];
-      if (currentUser.role === "GUIDE" || currentUser.role === "CANDIDATE") {
-        tabs = ROLE_TABS[currentUser.role] || [];
+      if (currentUser.role === "GUIDE") {
+        tabs = ROLE_TABS.GUIDE;
+      } else if (currentUser.role === "CANDIDATE") {
+        const isPT = isCandidatePartTime();
+        tabs = ROLE_TABS.CANDIDATE.map(t => t.id === "documents" ? { ...t, label: isPT ? "📁 Documents & Part-Time Form" : "📁 Upload Documents" } : t);
       } else {
         tabs.push({ id: "overview", label: "🏠 Overview" });
         if (can("view_match_explorer") || can("edit_match_records")) tabs.push({ id: "explorer", label: "🔍 Match Explorer" });
@@ -545,6 +554,72 @@
       if (r.success) refreshData();
     }
 
+
+    function renderOverviewSchedulePanel() {
+      const apps = (appData && appData.applications) || [];
+      const bookedApps = apps.filter(a => a.Interview_Date).sort((a, b) => (a.Interview_Date + a.Interview_Time).localeCompare(b.Interview_Date + b.Interview_Time));
+      const hubLink = (appData && appData.config && appData.config.OFFICIAL_TEAMS_LINK) || "";
+      const role = currentUser ? currentUser.role : "";
+
+      if (role === "GUIDE" || role === "CANDIDATE") {
+        return `
+          <div class="card-warm p-5 space-y-3 border-l-4 border-l-[#4F46E5]">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-extrabold text-[#4F46E5] uppercase tracking-wider">📅 ${role === 'GUIDE' ? 'My Scheduled Interviews (Candidate-Wise)' : 'My Interview Schedule'} (${bookedApps.length})</div>
+                <div class="text-[11px] text-slate-500">Important: Rename your Microsoft Teams display name to your <b>Original Full Name</b> before joining so PhD Office can move you into your Breakout Room.</div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="openQuickGuide()" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs border border-sky-200">📖 User Guidelines</button>
+                ${hubLink ? `<a href="${hubLink}" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">🎥 Join Official Teams Hub</a>` : ''}
+              </div>
+            </div>
+            ${bookedApps.length ? `
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
+                  <tr>
+                    <th class="p-2">Date (IST)</th><th class="p-2">Time Slot</th><th class="p-2">Breakout Room</th>
+                    <th class="p-2">${role === 'GUIDE' ? 'Candidate' : 'Research Guide'}</th>
+                    <th class="p-2">Proposal &amp; Topic</th><th class="p-2">Meeting Link</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  ${bookedApps.map(a => `
+                    <tr>
+                      <td class="p-2 font-bold">${a.Interview_Date}</td>
+                      <td class="p-2 font-bold text-[#D94E1F]">${a.Interview_Time} IST</td>
+                      <td class="p-2 font-semibold text-emerald-700">🚪 ${a.Assigned_Observer || 'Breakout Room'}</td>
+                      <td class="p-2 font-bold">${role === 'GUIDE' ? `${a.Candidate_Name} <span class="text-[10px] text-slate-400">(${a.Application_Number})</span>` : a.Guide_Name}</td>
+                      <td class="p-2"><b>${a.Proposal_ID}</b><div class="text-[10px] text-slate-500 max-w-xs truncate">${a.Topic_Title || ''}</div></td>
+                      <td class="p-2">${(a.Teams_Meeting_Link || hubLink) ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#4F46E5] text-white font-bold">Join Hub ↗</a>` : '<span class="text-slate-400">Pending</span>'}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>` : `<div class="text-xs text-slate-400 py-2">No interviews scheduled yet. ${role === 'GUIDE' ? 'Open <b>View Applications & Book Slots</b> to book interview slots.' : 'Your Guide will schedule your interview slot shortly.'}</div>`}
+          </div>
+        `;
+      }
+
+      // Office roles summary strip
+      const evalDone = apps.filter(a => a.Guide_Decision && a.Guide_Decision !== "NOT INTERVIEWED").length;
+      const pendingMarks = bookedApps.filter(a => !a.Guide_Decision || a.Guide_Decision === "NOT INTERVIEWED").length;
+      return `
+        <div class="card-warm p-5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-[#4F46E5]">
+          <div>
+            <div class="text-xs font-extrabold text-[#4F46E5] uppercase tracking-wider">📅 Master Interview Schedule &amp; Follow-Up</div>
+            <div class="text-xs text-slate-600 mt-0.5"><b>${bookedApps.length}</b> Booked • <b>${pendingMarks}</b> Awaiting Marks • <b>${evalDone}</b> Evaluated • <b>${apps.length - bookedApps.length}</b> Not Scheduled</div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="switchTab('slots')" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">📅 Open Master Schedule</button>
+            <button onclick="switchTab('explorer')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white font-bold text-xs">🔍 Follow-Up Tracker</button>
+            <button onclick="openQuickGuide()" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs border border-sky-200">📖 User Guidelines</button>
+          </div>
+        </div>
+      `;
+    }
+
     function renderOverview() {
       const cfg = appData.config || {};
       const apps = appData.applications || [];
@@ -597,12 +672,15 @@
         <!-- Live Deadlines & Countdowns -->
         ${renderDeadlinesSection()}
 
+        <!-- Prominent Role-Appropriate Interview Schedule -->
+        ${renderOverviewSchedulePanel()}
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div class="card-warm p-5 flex items-center gap-4">
             <div class="w-12 h-12 rounded-2xl bg-[#FFF0E6] text-[#D94E1F] flex items-center justify-center text-xl">📈</div>
             <div>
               <div class="text-[11px] font-bold text-slate-400 uppercase">Interview Window (IST)</div>
-              <div class="text-sm font-extrabold text-slate-800 mt-0.5">${cfg.INTERVIEW_DATES || '16-12-2026 to 18-12-2026'}</div>
+              <div class="text-sm font-extrabold text-slate-800 mt-0.5">${cfg.INTERVIEW_DATES || '21-12-2026, 22-12-2026 & 23-12-2026'}</div>
               <div class="text-xs text-slate-500">MAHE Deadline: <span class="font-bold text-[#D94E1F]">${cfg.REPORTING_DEADLINE || '30-12-2026'}</span></div>
             </div>
           </div>
@@ -647,6 +725,8 @@
     let explorerMode = "guide";
     let explorerSearch = "";
     let explorerGuideFilter = "ALL";
+    let explorerStageFilter = "ALL";
+    function setExplorerStage(st) { explorerStageFilter = st; renderActiveView(); }
 
     function stripNamePrefix(name) {
       return String(name || "").replace(/^\s*(?:dr\.?|prof\.?|mr\.?|mrs\.?|ms\.?|miss\.?)\s+/i, "").trim().toLowerCase();
@@ -667,6 +747,9 @@
 
       const q = explorerSearch.trim().toLowerCase();
       let filtered = explorerGuideFilter === "ALL" ? apps : apps.filter(a => String(a.Guide_Emp_Code || "").trim() === explorerGuideFilter);
+      if (explorerStageFilter === "NOT_SCHEDULED") filtered = filtered.filter(a => !a.Interview_Date);
+      else if (explorerStageFilter === "AWAITING_MARKS") filtered = filtered.filter(a => a.Interview_Date && (!a.Guide_Decision || a.Guide_Decision === "NOT INTERVIEWED"));
+      else if (explorerStageFilter === "EVALUATED") filtered = filtered.filter(a => a.Guide_Decision && a.Guide_Decision !== "NOT INTERVIEWED");
       if (q) {
         filtered = filtered.filter(a =>
           String(a.Guide_Name || "").toLowerCase().includes(q) ||
@@ -714,10 +797,16 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-2.5">
             <select onchange="setExplorerGuide(this.value)" class="px-3 py-2.5 border rounded-xl text-sm font-semibold bg-[#FDFBF7]">
               <option value="ALL">👨‍🏫 All Guides — Alphabetical (${sortedGuides.length})</option>
               ${sortedGuides.map(g => `<option value="${g.emp}" ${explorerGuideFilter===g.emp?'selected':''}>${g.name} (${g.emp})</option>`).join("")}
+            </select>
+            <select onchange="setExplorerStage(this.value)" class="px-3 py-2.5 border rounded-xl text-sm font-semibold bg-[#FDFBF7]">
+              <option value="ALL" ${explorerStageFilter==='ALL'?'selected':''}>📊 All Interview Stages</option>
+              <option value="NOT_SCHEDULED" ${explorerStageFilter==='NOT_SCHEDULED'?'selected':''}>⚪ Not Scheduled Yet</option>
+              <option value="AWAITING_MARKS" ${explorerStageFilter==='AWAITING_MARKS'?'selected':''}>🟡 Scheduled — Awaiting Marks</option>
+              <option value="EVALUATED" ${explorerStageFilter==='EVALUATED'?'selected':''}>🟢 Evaluated (Marks Submitted)</option>
             </select>
             <input id="expSearchInp" type="text" value="${explorerSearch}" oninput="onExplorerSearch(this.value)" placeholder="Search by Guide, Proposal ID, Topic, Candidate, or App No..." class="md:col-span-2 px-4 py-2.5 border rounded-xl text-sm" />
           </div>
@@ -906,7 +995,7 @@
       const rooms = appData.memberRooms || [];
       const slots = appData.slots || [];
       const booked = slots.filter(s => s.Is_Booked === "YES");
-      const datesVal = cfg.INTERVIEW_DATES || "16-12-2026,17-12-2026,18-12-2026";
+      const datesVal = cfg.INTERVIEW_DATES || "21-12-2026,22-12-2026,23-12-2026";
       const officialLink = cfg.OFFICIAL_TEAMS_LINK || "";
 
       const step1Html = can("manage_teams_link") ? `
@@ -1039,12 +1128,12 @@
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Guide Slot Lock Date (dd-mm-yyyy)</label>
-              <input id="guideLockDateInput" type="text" value="${cfg.GUIDE_SLOT_LOCK_DATE || '15-12-2026'}" placeholder="15-12-2026" class="w-full px-3 py-2 border rounded-xl font-semibold" />
+              <input id="guideLockDateInput" type="text" value="${cfg.GUIDE_SLOT_LOCK_DATE || '20-12-2026'}" placeholder="15-12-2026" class="w-full px-3 py-2 border rounded-xl font-semibold" />
             </div>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] text-slate-500">Guides can pick &amp; modify slots until <b>${cfg.GUIDE_SLOT_LOCK_DATE || '15-12-2026'}</b> IST. After that, only PhD Office can alter schedules.</span>
+            <span class="text-[11px] text-slate-500">Guides can pick &amp; modify slots until <b>${cfg.GUIDE_SLOT_LOCK_DATE || '20-12-2026'}</b> IST. After that, only PhD Office can alter schedules.</span>
             <div class="flex flex-wrap gap-2">
               ${can("generate_slots") ? `<button onclick="generateSlots()" class="btn-pill bg-[#D94E1F]">✅ Confirm &amp; Generate Final Slots</button>` : ''}
               ${can("export_office_roster") ? `<button onclick="printRosterPDF()" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Roster PDF</button><button onclick="downloadRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Roster Word (.doc)</button>` : ''}
@@ -1054,6 +1143,27 @@
           <!-- Live Simulation Feasibility & Roster Preview -->
           <div id="simPreviewContainer" class="space-y-4 pt-2 border-t border-[#EFE8DF]"></div>
         </div>
+
+        <!-- Step 3B: Quick Add Extra / Makeup Manual Slot(s) (No Simulator Needed) -->
+        ${can("generate_slots") ? `
+        <div class="card-warm p-6 space-y-3 border-l-4 border-l-[#0F766E]">
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-800">➕ Quick Add Extra / Makeup Manual Slot(s)</h3>
+            <p class="text-xs text-slate-500">Need to open an afternoon or extra-day slot for a Guide who missed their interview? Pick a Date, Time window, Breakout Room, and Office Member directly without touching the simulator.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs items-end">
+            <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Date (dd-mm-yyyy)</label><input id="manDate" value="23-12-2026" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
+            <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Start (HH:MM)</label><input id="manStart" type="time" value="16:30" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
+            <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">End (HH:MM)</label><input id="manEnd" type="time" value="17:00" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
+            <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Breakout Room</label><input id="manRoom" value="Breakout Room 1" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
+            <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Assign Office Member</label>
+              <select id="manMem" class="w-full px-2.5 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
+                ${rooms.filter(r => String(r.Active).toUpperCase() === 'YES').map(r => `<option value="${r.Member_ID}">${r.Member_Name}</option>`).join("")}
+              </select>
+            </div>
+            <button onclick="addManualSlotNow()" class="btn-pill bg-[#0F766E] justify-center">➕ Open Slot(s)</button>
+          </div>
+        </div>` : ''}
 
       ` : "";
       return `
@@ -1133,7 +1243,7 @@
                     <td class="p-2.5 font-semibold text-[#D94E1F]">${b.Member_Name}</td>
                     <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})</td>
                     <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
-                    <td class="p-2.5"><button onclick="openCandidateProfileModal('${b.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button></td>
+                    <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${b.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>${can("book_alter_slots") ? `<button onclick="releaseBookedSlot('${b.Map_ID}')" class="px-2 py-1 rounded-lg bg-amber-600 text-white font-bold" title="Release slot so Guide/Admin can reschedule">🔄 Release</button>` : ''}</td>
                   </tr>`).join("")}
                 </tbody>
               </table>
@@ -1225,7 +1335,7 @@
                     <td class="p-2.5 max-w-xs"><div class="font-bold">${a.Proposal_ID}</div><div class="text-[11px] text-slate-500 truncate">${a.Topic_Title}</div></td>
                     <td class="p-2.5 font-bold">${Number(a.MET_Marks_35 || 0).toFixed(2)}</td>
                     <td class="p-2.5">${a.Interview_Date ? `<span class="font-bold text-emerald-700">${a.Interview_Date}</span><div class="text-[10px]">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Booked</span>'}</td>
-                    <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1.5 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>${isGuideSlotLocked() ? '<span class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 font-bold">🔒 Locked</span>' : `<button onclick="openSlotPicker('${a.Map_ID}', '${a.Candidate_Name}', '${a.Proposal_ID}')" class="px-3 py-1.5 rounded-lg bg-[#D94E1F] text-white font-bold">📅 ${a.Interview_Date ? 'Change Slot' : 'Pick Slot'}</button>`}</td>
+                    <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1.5 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile &amp; Docs (${(appData.documents || []).filter(d => String(d.Application_Number).trim() === String(a.Application_Number).trim()).length})</button>${isGuideSlotLocked() ? '<span class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 font-bold">🔒 Locked</span>' : `<button onclick="openSlotPicker('${a.Map_ID}', '${a.Candidate_Name}', '${a.Proposal_ID}')" class="px-3 py-1.5 rounded-lg bg-[#D94E1F] text-white font-bold">📅 ${a.Interview_Date ? 'Change Slot' : 'Pick Slot'}</button>`}</td>
                   </tr>
                 `).join("")}
               </tbody>
@@ -1366,7 +1476,10 @@
       return `
         <div class="card-warm p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h3 class="text-lg font-extrabold text-slate-800">Scheduled Interviews &amp; Evaluation (Guide Only)</h3>
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">Join Interview &amp; Enter Marks (Guide Only)</h3>
+              <p class="text-xs text-slate-500">Evaluated: <b class="text-emerald-700">${apps.filter(a => a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED').length} / ${apps.length}</b> • Marks &amp; status stay hidden from candidates until PhD Office publishes final results.</p>
+            </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="printResultSheetPDF('guide')" class="btn-pill bg-[#0369A1]">🖨️ Print / PDF Result Sheet</button>
               <button onclick="downloadResultSheetWord('guide')" class="btn-pill bg-[#0F766E]">📄 Word Result Sheet (.doc)</button>
@@ -1379,7 +1492,7 @@
                   <div class="font-extrabold text-slate-800">${a.Candidate_Name} <span class="text-xs font-semibold text-slate-400">(${a.Application_Number})</span></div>
                   <div class="text-xs text-slate-700 mt-0.5">Proposal <b>${a.Proposal_ID}</b> — ${a.Topic_Title || ''}</div>
                   <div class="text-xs text-slate-600 mt-0.5">📅 <b>${a.Interview_Date}</b> | 🕒 <b>${a.Interview_Time} IST</b> • 🚪 <b>${a.Assigned_Observer}</b></div>
-                  <div class="text-xs mt-1">Decision: <b class="text-[#D94E1F]">${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `• Total: <b>${a.Total_Marks_100}/100</b>` : ''}</div>
+                  <div class="text-xs mt-1.5">${(a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED') ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">✅ Marks Submitted: ${a.Guide_Decision}${a.Total_Marks_100 ? ` (${a.Total_Marks_100}/100)` : ''}</span>` : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">⏳ Pending Marks</span>`}</div>
                 </div>
                 <div class="flex items-center gap-2">
                   ${(a.Teams_Meeting_Link || hubLink) ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="btn-pill bg-[#4F46E5]">🎥 Join Official Teams Hub</a>` : ''}
@@ -1449,12 +1562,31 @@
       if (res.success) { closeModal(); refreshData(); }
     }
 
+    let candIntSort = "date";
+    function setCandIntSort(s) { candIntSort = s; renderActiveView(); }
+
     function renderCandidateInterviews() {
-      const apps = appData.applications || [];
+      const apps = (appData.applications || []).slice();
       const hubLink = (appData.config && appData.config.OFFICIAL_TEAMS_LINK) || "";
+      const pub = !!appData.resultsPublished;
+
+      if (candIntSort === "date") apps.sort((a, b) => (a.Interview_Date || "99-99-9999").localeCompare(b.Interview_Date || "99-99-9999") || String(a.Interview_Time || "").localeCompare(String(b.Interview_Time || "")));
+      else if (candIntSort === "guide") apps.sort((a, b) => stripNamePrefix(a.Guide_Name).localeCompare(stripNamePrefix(b.Guide_Name)));
+      else apps.sort((a, b) => String(a.Topic_Title || "").localeCompare(String(b.Topic_Title || "")));
+
       return `
-        <div class="card-warm p-6">
-          <h3 class="text-lg font-extrabold text-slate-800 mb-4">My Opted Proposals & Interview Schedule</h3>
+        <div class="card-warm p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">My Interview Schedule &amp; Opted Proposals</h3>
+              <p class="text-xs text-slate-500">Join the Official Teams Hub 5 minutes early using your <b>Original Full Name</b> and wait in the Lobby.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="setCandIntSort('date')" class="pill-tab border ${candIntSort==='date'?'active border-[#D94E1F]':'border-slate-200'}">📅 Date-Wise</button>
+              <button onclick="setCandIntSort('guide')" class="pill-tab border ${candIntSort==='guide'?'active border-[#D94E1F]':'border-slate-200'}">👨‍🏫 Guide-Wise</button>
+              <button onclick="setCandIntSort('topic')" class="pill-tab border ${candIntSort==='topic'?'active border-[#D94E1F]':'border-slate-200'}">📑 Topic-Wise</button>
+            </div>
+          </div>
           <div class="space-y-3">
             ${apps.map(a => `
               <div class="p-4 rounded-xl border border-[#EFE8DF] bg-[#FDFBF7] flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1462,11 +1594,12 @@
                   <span class="px-2 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-[10px] font-bold">Preference ${a.Preference_Rank}</span>
                   <div class="font-extrabold text-slate-800 mt-1">${a.Proposal_ID} — ${a.Topic_Title}</div>
                   <div class="text-xs text-slate-500">Guide: <b>${a.Guide_Name}</b> • Status: <b>${a.Shortlist_Status}</b></div>
-                  ${a.Interview_Date ? `<div class="text-xs font-bold text-emerald-700 mt-1">📅 ${a.Interview_Date} | ${a.Interview_Time} IST • ${a.Assigned_Observer}</div>` : ''}
+                  ${a.Interview_Date ? `<div class="text-xs font-bold text-emerald-700 mt-1">📅 ${a.Interview_Date} | 🕒 ${a.Interview_Time} IST • 🚪 ${a.Assigned_Observer || 'Breakout Room'}</div>` : '<div class="text-xs text-slate-400 mt-1">Interview slot not booked yet.</div>'}
+                  ${pub && a.Guide_Decision ? `<div class="text-xs font-extrabold text-[#D94E1F] mt-1">Result: ${a.Guide_Decision} ${a.Total_Marks_100 ? `(Total: ${a.Total_Marks_100}/100)` : ''}</div>` : ''}
                 </div>
                 <div class="flex items-center gap-2">
                   ${(a.Teams_Meeting_Link || hubLink) && a.Interview_Date ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="btn-pill bg-[#4F46E5]">🎥 Join Official Teams Hub</a>` : ''}
-                  ${a.Guide_Decision === 'SELECTED' ? `<button onclick="acceptOffer('${a.Map_ID}')" class="btn-pill bg-emerald-600">✅ Accept Offer</button>` : ''}
+                  ${pub && a.Guide_Decision === 'SELECTED' ? `<button onclick="acceptOffer('${a.Map_ID}')" class="btn-pill bg-emerald-600">✅ Accept Offer</button>` : ''}
                 </div>
               </div>
             `).join("")}
@@ -1533,8 +1666,14 @@
         <div class="space-y-6">
           <div class="card-warm p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-lg font-extrabold text-slate-800">Document Vault</h3>
-              <span class="text-xs font-semibold text-slate-500">Verification: <b class="text-[#D94E1F]">${(appData.candidate && appData.candidate.Docs_Verified) || 'Pending'}</b></span>
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-800">${isPT ? 'Upload Documents &amp; Part-Time Form' : 'Upload Mandatory Documents'}</h3>
+                <p class="text-[11px] text-slate-500 mt-0.5">Verification Status: <b class="text-[#D94E1F]">${(appData.candidate && appData.candidate.Docs_Verified) || 'Pending'}</b> — <i>Note: PhD Office verification does not block you from attending your interview or stop Guides from booking your slot.</i></p>
+              </div>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+              <div><b>📌 Mandatory Before 17/12/2026 (All Candidates):</b> CV / Resume, MET / GATE / NET Scorecard, and PG Degree &amp; Marks Cards.</div>
+              ${isPT ? `<div><b>📌 Mandatory Before 20/12/2026 (Part-Time Candidates):</b> NOC &amp; 2-Yr Permanent Experience Proof, External Co-Guide CV &amp; Consent, and the Part-Time Co-Guide Form below.</div>` : ''}
             </div>
             <div class="flex flex-wrap gap-2">
               ${docItems.map(item => `
@@ -1599,6 +1738,7 @@
               <button onclick="downloadResultSheetWord('guide')" class="px-3 py-1.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold">📄 Guide-Wise Word</button>
               <button onclick="printResultSheetPDF('candidate')" class="px-3 py-1.5 rounded-xl bg-[#5C3A21] text-white text-xs font-bold">🖨️ Candidate-Wise PDF</button>
               <button onclick="downloadResultSheetWord('candidate')" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white text-xs font-bold">📄 Candidate-Wise Word</button>
+              ${currentUser.role === 'SUPER_ADMIN' ? `<button onclick="togglePublishResults(${String((appData.config && appData.config.RESULTS_PUBLISHED) || 'NO').toUpperCase() !== 'YES'})" class="px-3 py-1.5 rounded-xl ${String((appData.config && appData.config.RESULTS_PUBLISHED) || 'NO').toUpperCase() === 'YES' ? 'bg-slate-700' : 'bg-emerald-600'} text-white text-xs font-bold">${String((appData.config && appData.config.RESULTS_PUBLISHED) || 'NO').toUpperCase() === 'YES' ? '🙈 Hide Results from Candidates' : '📢 Publish Results to Candidates'}</button>` : ''}
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -2510,7 +2650,11 @@
           ["4. Accept Offer (If Selected)", "If selected for multiple topics, click <b>Accept Offer</b> on your preferred Guide/Topic."]
         ];
       }
-      openModal(`❓ Quick Guide — ${role.replace("_", " ")}`, `
+      openModal(`📖 User Guidelines — ${role.replace("_", " ")}`, `
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 mb-3">
+          <b>🎥 Microsoft Teams Naming Rule:</b> Rename your Teams display name to your <b>Original Full Name</b> before joining so PhD Office can move you into the correct Breakout Room.<br/>
+          <b>📅 Interview Dates:</b> 21/12/2026, 22/12/2026 &amp; 23/12/2026 (IST).
+        </div>
         <div class="space-y-2.5 text-xs">
           ${steps.map(([t, d]) => `
             <div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
@@ -2731,6 +2875,39 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       showToast("Word Result Sheet (.doc) downloaded!");
+    }
+
+
+    async function addManualSlotNow() {
+      const r = await apiCall("addManualSlot", {
+        requesterRole: currentUser.role,
+        dateIST: document.getElementById("manDate").value.trim(),
+        startTime: document.getElementById("manStart").value,
+        endTime: document.getElementById("manEnd").value,
+        roomName: document.getElementById("manRoom").value.trim(),
+        memberId: document.getElementById("manMem").value,
+        interviewMins: Number(document.getElementById("simIntMins")?.value || 10),
+        breakMins: Number(document.getElementById("simBrkMins")?.value || 5)
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+    async function releaseBookedSlot(mapId) {
+      if (!confirm("Release this booked interview slot? It will become available again so the Guide or PhD Office can reschedule.")) return;
+      const r = await apiCall("releaseInterviewSlot", { requesterRole: currentUser.role, mapId });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+    async function togglePublishResults(pub) {
+      const msg = pub
+        ? "PUBLISH selection results to all Candidates now? Selected candidates will immediately see their status, marks, and Accept Offer button."
+        : "HIDE selection results from Candidates again?";
+      if (!confirm(msg)) return;
+      const r = await apiCall("publishResults", { requesterRole: currentUser.role, publish: !!pub });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
     }
 
     loadPublicBranding();
