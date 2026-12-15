@@ -389,8 +389,7 @@
       if (currentUser.role === "GUIDE") {
         tabs = ROLE_TABS.GUIDE;
       } else if (currentUser.role === "CANDIDATE") {
-        const isPT = isCandidatePartTime();
-        tabs = ROLE_TABS.CANDIDATE.map(t => t.id === "documents" ? { ...t, label: isPT ? "📁 Documents & Part-Time Form" : "📁 Upload Documents" } : t);
+        tabs = ROLE_TABS.CANDIDATE;
       } else {
         tabs.push({ id: "overview", label: "🏠 Overview" });
         if (can("view_match_explorer") || can("edit_match_records")) tabs.push({ id: "explorer", label: "🔍 Match Explorer" });
@@ -574,6 +573,7 @@
                 ${hubLink ? `<a href="${hubLink}" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">🎥 Join Official Teams Hub</a>` : ''}
               </div>
             </div>
+            ${role === 'CANDIDATE' ? `<div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-900"><b>📩 Note on Interview Results:</b> Selection results will <b>not</b> be displayed on this portal. Selected candidates will be informed directly via an <b>official email from the PhD Office, KMC Manipal</b>.</div>` : ''}
             ${bookedApps.length ? `
             <div class="overflow-x-auto">
               <table class="w-full text-xs text-left">
@@ -958,7 +958,7 @@
           <div><label class="font-bold text-slate-500">Assigned Co-Organizer / Room</label><input id="admObs" value="${a.Assigned_Observer || ''}" class="w-full px-3 py-2 border rounded-xl mt-1" /></div>
           <div><label class="font-bold text-slate-500">Guide Decision (MAHE Status)</label>
             <select id="admDec" class="w-full px-3 py-2 border rounded-xl mt-1 font-bold">
-              ${["NOT INTERVIEWED","SELECTED","WAITLISTED","NOT SELECTED","ABSENT"].map(s => `<option ${a.Guide_Decision===s?'selected':''}>${s}</option>`).join("")}
+              ${["NOT INTERVIEWED","SELECTED","WAITLIST 1","WAITLIST 2","WAITLIST 3","WAITLIST 4","WAITLIST 5","NOT SELECTED","ABSENT"].map(s => `<option ${a.Guide_Decision===s?'selected':''}>${s}</option>`).join("")}
             </select>
           </div>
           <div><label class="font-bold text-slate-500">Candidate Acceptance</label>
@@ -1478,7 +1478,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h3 class="text-lg font-extrabold text-slate-800">Join Interview &amp; Enter Marks (Guide Only)</h3>
-              <p class="text-xs text-slate-500">Evaluated: <b class="text-emerald-700">${apps.filter(a => a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED').length} / ${apps.length}</b> • Marks &amp; status stay hidden from candidates until PhD Office publishes final results.</p>
+              <p class="text-xs text-slate-500">Evaluated: <b class="text-emerald-700">${apps.filter(a => a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED').length} / ${apps.length}</b> • Marks &amp; selection status are never displayed to candidates on the portal; PhD Office notifies selected candidates via official email.</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="printResultSheetPDF('guide')" class="btn-pill bg-[#0369A1]">🖨️ Print / PDF Result Sheet</button>
@@ -1525,8 +1525,15 @@
           <div>
             <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Selection Status (Col O • MAHE Valid Values)</label>
             <select id="evDec" onchange="recalcEvalTotal(${metNum})" class="w-full px-3 py-2 border rounded-xl font-semibold">
-              <option value="SELECTED">SELECTED (Max 1 per Proposal)</option><option value="WAITLISTED">WAITLISTED</option>
-              <option value="NOT SELECTED">NOT SELECTED</option><option value="ABSENT">ABSENT</option><option value="NOT INTERVIEWED">NOT INTERVIEWED</option>
+              <option value="SELECTED">SELECTED (Max 1 per Proposal)</option>
+              <option value="WAITLIST 1">WAITLIST 1</option>
+              <option value="WAITLIST 2">WAITLIST 2</option>
+              <option value="WAITLIST 3">WAITLIST 3</option>
+              <option value="WAITLIST 4">WAITLIST 4</option>
+              <option value="WAITLIST 5">WAITLIST 5</option>
+              <option value="NOT SELECTED">NOT SELECTED</option>
+              <option value="ABSENT">ABSENT</option>
+              <option value="NOT INTERVIEWED">NOT INTERVIEWED</option>
             </select>
           </div>
           <div>
@@ -1568,7 +1575,6 @@
     function renderCandidateInterviews() {
       const apps = (appData.applications || []).slice();
       const hubLink = (appData.config && appData.config.OFFICIAL_TEAMS_LINK) || "";
-      const pub = !!appData.resultsPublished;
 
       if (candIntSort === "date") apps.sort((a, b) => (a.Interview_Date || "99-99-9999").localeCompare(b.Interview_Date || "99-99-9999") || String(a.Interview_Time || "").localeCompare(String(b.Interview_Time || "")));
       else if (candIntSort === "guide") apps.sort((a, b) => stripNamePrefix(a.Guide_Name).localeCompare(stripNamePrefix(b.Guide_Name)));
@@ -1587,6 +1593,11 @@
               <button onclick="setCandIntSort('topic')" class="pill-tab border ${candIntSort==='topic'?'active border-[#D94E1F]':'border-slate-200'}">📑 Topic-Wise</button>
             </div>
           </div>
+
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
+            <b>📩 Important Notice Regarding Interview Results:</b> Selection results will <b>not</b> be displayed on this portal at any time. If selected, you will receive an <b>official email directly from the PhD Office, KMC Manipal</b>.
+          </div>
+
           <div class="space-y-3">
             ${apps.map(a => `
               <div class="p-4 rounded-xl border border-[#EFE8DF] bg-[#FDFBF7] flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1595,11 +1606,9 @@
                   <div class="font-extrabold text-slate-800 mt-1">${a.Proposal_ID} — ${a.Topic_Title}</div>
                   <div class="text-xs text-slate-500">Guide: <b>${a.Guide_Name}</b> • Status: <b>${a.Shortlist_Status}</b></div>
                   ${a.Interview_Date ? `<div class="text-xs font-bold text-emerald-700 mt-1">📅 ${a.Interview_Date} | 🕒 ${a.Interview_Time} IST • 🚪 ${a.Assigned_Observer || 'Breakout Room'}</div>` : '<div class="text-xs text-slate-400 mt-1">Interview slot not booked yet.</div>'}
-                  ${pub && a.Guide_Decision ? `<div class="text-xs font-extrabold text-[#D94E1F] mt-1">Result: ${a.Guide_Decision} ${a.Total_Marks_100 ? `(Total: ${a.Total_Marks_100}/100)` : ''}</div>` : ''}
                 </div>
                 <div class="flex items-center gap-2">
                   ${(a.Teams_Meeting_Link || hubLink) && a.Interview_Date ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="btn-pill bg-[#4F46E5]">🎥 Join Official Teams Hub</a>` : ''}
-                  ${pub && a.Guide_Decision === 'SELECTED' ? `<button onclick="acceptOffer('${a.Map_ID}')" class="btn-pill bg-emerald-600">✅ Accept Offer</button>` : ''}
                 </div>
               </div>
             `).join("")}
@@ -1667,13 +1676,13 @@
           <div class="card-warm p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-lg font-extrabold text-slate-800">${isPT ? 'Upload Documents &amp; Part-Time Form' : 'Upload Mandatory Documents'}</h3>
+                <h3 class="text-lg font-extrabold text-slate-800">Upload Mandatory Documents</h3>
                 <p class="text-[11px] text-slate-500 mt-0.5">Verification Status: <b class="text-[#D94E1F]">${(appData.candidate && appData.candidate.Docs_Verified) || 'Pending'}</b> — <i>Note: PhD Office verification does not block you from attending your interview or stop Guides from booking your slot.</i></p>
               </div>
             </div>
             <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
               <div><b>📌 Mandatory Before 17/12/2026 (All Candidates):</b> CV / Resume, MET / GATE / NET Scorecard, and PG Degree &amp; Marks Cards.</div>
-              ${isPT ? `<div><b>📌 Mandatory Before 20/12/2026 (Part-Time Candidates):</b> NOC &amp; 2-Yr Permanent Experience Proof, External Co-Guide CV &amp; Consent, and the Part-Time Co-Guide Form below.</div>` : ''}
+              ${isPT ? `<div><b>📌 Mandatory Before 20/12/2026 (Part-Time Candidates):</b> Upload the signed Official Annexures shared via email — NOC &amp; 2-Yr Permanent Experience Proof, and External Co-Guide CV &amp; Consent.</div>` : ''}
             </div>
             <div class="flex flex-wrap gap-2">
               ${docItems.map(item => `
@@ -1693,7 +1702,6 @@
               ${docs.map(d => `<div class="py-2 flex justify-between"><span><b>${d.Doc_Type}</b> — ${d.File_Name} (${d.Uploaded_At})</span><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View File</a></div>`).join("") || '<div class="text-slate-400 py-4">No documents uploaded yet.</div>'}
             </div>
           </div>
-          ${isPT ? ptFormHtml : ''}
         </div>
       `;
     }
@@ -1728,7 +1736,17 @@
     }
 
     function renderAllotments() {
-      const list = (appData.applications || []).filter(a => a.Guide_Decision === "SELECTED" || a.Guide_Decision === "WAITLISTED").sort((a, b) => Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0));
+      const statusRank = (dec) => {
+        const d = String(dec || "").toUpperCase();
+        if (d === "SELECTED") return 0;
+        const m = /^WAITLIST\s+(\d+)$/.exec(d);
+        if (m) return Number(m[1]);
+        if (d === "WAITLISTED") return 99;
+        return 100;
+      };
+      const list = (appData.applications || [])
+        .filter(a => a.Guide_Decision === "SELECTED" || String(a.Guide_Decision || "").toUpperCase().startsWith("WAITLIST"))
+        .sort((a, b) => (statusRank(a.Guide_Decision) - statusRank(b.Guide_Decision)) || (Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0)));
       return `
         <div class="card-warm p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -1738,7 +1756,7 @@
               <button onclick="downloadResultSheetWord('guide')" class="px-3 py-1.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold">📄 Guide-Wise Word</button>
               <button onclick="printResultSheetPDF('candidate')" class="px-3 py-1.5 rounded-xl bg-[#5C3A21] text-white text-xs font-bold">🖨️ Candidate-Wise PDF</button>
               <button onclick="downloadResultSheetWord('candidate')" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white text-xs font-bold">📄 Candidate-Wise Word</button>
-              ${currentUser.role === 'SUPER_ADMIN' ? `<button onclick="togglePublishResults(${String((appData.config && appData.config.RESULTS_PUBLISHED) || 'NO').toUpperCase() !== 'YES'})" class="px-3 py-1.5 rounded-xl ${String((appData.config && appData.config.RESULTS_PUBLISHED) || 'NO').toUpperCase() === 'YES' ? 'bg-slate-700' : 'bg-emerald-600'} text-white text-xs font-bold">${String((appData.config && appData.config.RESULTS_PUBLISHED) || 'NO').toUpperCase() === 'YES' ? '🙈 Hide Results from Candidates' : '📢 Publish Results to Candidates'}</button>` : ''}
+
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -2663,17 +2681,17 @@
         ];
       } else if (role === "GUIDE") {
         steps = [
-          ["1. Review Applicants", "Open <b>Applicants &amp; Slots</b> and click <b>👁️ Profile</b> to review each candidate's MET score, uploaded CV/documents, and synced publications."],
-          ["2. Book Interview Slots", "Click <b>Pick Slot</b> separately for each candidate &amp; topic before the lock deadline. The portal keeps your same-day slots in the same Breakout Room."],
-          ["3. Conduct Interview &amp; Score", "Open <b>Interviews &amp; Marks</b>, click <b>Join Official Teams Hub</b>, then click <b>Enter Marks</b> (Domain /35 + Intent /30 + MAHE Status). Max 1 SELECTED per Proposal."],
-          ["4. Print Result Sheet", "Use <b>Print / PDF</b> or <b>Word Result Sheet</b> in Interviews &amp; Marks to keep a copy of your evaluations."]
+          ["1. Review Applications", "Open <b>View Applications &amp; Book Slots</b> and click <b>👁️ Profile &amp; Docs</b> to review each candidate's MET score, uploaded CV/documents, and synced publications."],
+          ["2. Book Interview Slots", "Click <b>Pick Slot</b> separately for each candidate &amp; topic before the lock deadline (20/12/2026). The portal blocks parallel room clashes automatically."],
+          ["3. Conduct Interview &amp; Score", "Open <b>Join Interview &amp; Enter Marks</b>, click <b>Join Official Teams Hub</b>, then click <b>Enter Marks</b> (Domain /35 + Intent /30 + Status: SELECTED, WAITLIST 1–5, NOT SELECTED, ABSENT)."],
+          ["4. Print Result Sheet", "Use <b>Print / PDF</b> or <b>Word Result Sheet</b> in Join Interview &amp; Enter Marks to keep a copy of your evaluations."]
         ];
       } else {
         steps = [
           ["1. Complete Profile &amp; Publications", "Open <b>Profile</b>, update your details, and optionally sync your publications using your Scopus or ORCID ID."],
-          ["2. Upload Mandatory Documents", "Open <b>Documents &amp; PT Form</b> and upload all documents marked Mandatory before interviews."],
-          ["3. Join Interview", "Check <b>My Interviews</b> for your Date, Time (IST), and Breakout Room. Click <b>Join Official Teams Hub</b> 5 mins early and wait in the Lobby."],
-          ["4. Accept Offer (If Selected)", "If selected for multiple topics, click <b>Accept Offer</b> on your preferred Guide/Topic."]
+          ["2. Upload Mandatory Documents", "Open <b>Upload Documents</b> and upload CV, Scorecard, and PG Degree before <b>17/12/2026</b> (Part-Time candidates upload official NOC &amp; Co-Guide annexures before <b>20/12/2026</b>)."],
+          ["3. Join Interview", "Check <b>My Interviews</b> for your Date, Time (IST), and Breakout Room. Click <b>Join Official Teams Hub</b> 5 mins early using your Original Full Name and wait in the Lobby."],
+          ["4. Interview Results", "Selection results are <b>not</b> shown on the portal. Selected candidates will be informed directly via an official email from the PhD Office, KMC Manipal."]
         ];
       }
       openModal(`📖 User Guidelines — ${role.replace("_", " ")}`, `
