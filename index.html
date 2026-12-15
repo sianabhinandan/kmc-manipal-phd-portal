@@ -18,6 +18,10 @@
     .btn-pill { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1.15rem; border-radius: 0.75rem; font-weight: 600; font-size: 0.85rem; color: #FFFFFF; transition: transform 0.1s, opacity 0.15s; cursor: pointer; }
     .btn-pill:hover { opacity: 0.92; transform: translateY(-1px); }
     .hidden-el { display: none !important; }
+    .runner-wrap { overflow: hidden; white-space: nowrap; position: relative; }
+    .runner-track { display: inline-block; padding-left: 100%; animation: kmcRunner 24s linear infinite; }
+    .runner-wrap:hover .runner-track { animation-play-state: paused; }
+    @keyframes kmcRunner { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
   </style>
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <script>
@@ -40,7 +44,8 @@
   </script>
 
   <!-- ==================== LOGIN SCREEN ==================== -->
-  <div id="loginView" class="min-h-screen flex items-center justify-center p-4 bg-[#FDFBF7]">
+  <div id="loginView" class="min-h-screen flex flex-col items-center justify-center p-4 bg-[#FDFBF7] gap-4">
+    <div id="loginBannerContainer" class="w-full max-w-2xl space-y-2 hidden-el"></div>
     <div class="card-warm w-full max-w-md p-8">
       <div class="text-center mb-6">
         <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-[#D94E1F] text-white flex items-center justify-center font-extrabold text-xl shadow-md">KMC</div>
@@ -99,6 +104,10 @@
             <div id="liveTimeIST" class="text-[10px] font-semibold text-[#D94E1F]">--:--:-- IST</div>
           </div>
 
+          <button onclick="openFaqsShortcut()" class="px-2.5 h-10 rounded-full bg-amber-50 text-amber-800 hover:bg-amber-100 flex items-center gap-1 text-xs font-bold transition" title="Frequently Asked Questions">
+            <span>❓</span><span class="hidden md:inline">FAQs</span>
+          </button>
+
           <button onclick="openQuickGuide()" class="px-2.5 h-10 rounded-full bg-sky-50 text-sky-700 hover:bg-sky-100 flex items-center gap-1 text-xs font-bold transition" title="User Guidelines">
             <span>📖</span><span class="hidden md:inline">User Guidelines</span>
           </button>
@@ -126,6 +135,7 @@
       </div>
     </header>
 
+    <div id="appBannerContainer" class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-3 space-y-2 hidden-el"></div>
     <main id="mainContent" class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6"></main>
   </div>
 
@@ -239,7 +249,8 @@
         ["toggle_portal_shutdown", "Shut Down / Reopen Portal"],
         ["archive_reset_session", "Archive & Reset for Next Session"],
         ["manage_deadlines", "Create & Manage Custom Deadlines / Countdowns"],
-        ["view_guide_profiles", "View Research Guide Profiles & Publications"]
+        ["view_guide_profiles", "View Research Guide Profiles & Publications"],
+        ["manage_announcements_faqs", "Manage Yellow Runner Banners & Public FAQs"]
       ]}
     ];
 
@@ -328,7 +339,7 @@
         { id: "guidePrefs", label: "🎯 Guide Prefs" },
         { id: "allotments", label: "✅ Allotments" },
         { id: "users", label: "👥 People & Credentials" },
-        { id: "queries", label: "💬 Queries" },
+        { id: "queries", label: "💬 Queries & FAQs" },
         { id: "profile", label: "👤 Profile" }
       ],
       COORDINATOR: [
@@ -336,7 +347,7 @@
         { id: "explorer", label: "🔍 Match Explorer" },
         { id: "slots", label: "📅 Schedule" },
         { id: "allotments", label: "✅ Docs & Allotments" },
-        { id: "queries", label: "💬 Queries" },
+        { id: "queries", label: "💬 Queries & FAQs" },
         { id: "profile", label: "👤 Profile" }
       ],
       OBSERVER: [
@@ -348,14 +359,14 @@
         { id: "overview", label: "🏠 Overview" },
         { id: "applicants", label: "📋 View Applications & Book Slots" },
         { id: "interviews", label: "🎥 Join Interview & Enter Marks" },
-        { id: "queries", label: "💬 Queries" },
+        { id: "queries", label: "💬 Queries & FAQs" },
         { id: "profile", label: "👤 Profile" }
       ],
       CANDIDATE: [
         { id: "overview", label: "🏠 Overview" },
         { id: "documents", label: "📁 Upload Documents" },
         { id: "interviews", label: "🎥 My Interviews" },
-        { id: "queries", label: "💬 Queries" },
+        { id: "queries", label: "💬 Queries & FAQs" },
         { id: "profile", label: "👤 Profile" }
       ]
     };
@@ -399,7 +410,7 @@
         if (can("manage_guide_prefs")) tabs.push({ id: "guidePrefs", label: "🎯 Guide Prefs" });
         if (can("view_allotments") || can("lock_final_allotments") || can("verify_candidate_docs")) tabs.push({ id: "allotments", label: "✅ Allotments & Docs" });
         if (can("view_user_credentials") || can("add_office_staff") || can("randomize_passwords")) tabs.push({ id: "users", label: "👥 People & Powers" });
-        if (can("answer_resolve_queries")) tabs.push({ id: "queries", label: "💬 Queries" });
+        tabs.push({ id: "queries", label: "💬 Queries & FAQs" });
         tabs.push({ id: "profile", label: "👤 Profile" });
       }
       const html = tabs.map(t => `<button onclick="switchTab('${t.id}')" class="pill-tab ${activeTab === t.id ? 'active' : ''}">${t.label}</button>`).join("");
@@ -442,6 +453,7 @@
     async function markAllRead() { await apiCall("markNotificationsRead", { userId: currentUser.userId }); refreshData(); }
 
     function renderActiveView() {
+      renderAppBanners();
       const el = document.getElementById("mainContent");
       if (activeTab === "overview") el.innerHTML = renderOverview();
       else if (activeTab === "explorer") el.innerHTML = renderMatchExplorer();
@@ -671,6 +683,9 @@
 
         <!-- Live Deadlines & Countdowns -->
         ${renderDeadlinesSection()}
+
+        <!-- Yellow Information Runner Banners Manager (Admin / Super Admin) -->
+        ${renderBannerManagerSection()}
 
         <!-- Prominent Role-Appropriate Interview Schedule -->
         ${renderOverviewSchedulePanel()}
@@ -1022,7 +1037,15 @@
               <h3 class="text-lg font-extrabold text-slate-800">2. Co-Organizers & Breakout Rooms (${rooms.length})</h3>
               <p class="text-xs text-slate-500">All co-organizers use their official Outlook accounts to host Breakout Rooms inside the 1 Official Teams Hub.</p>
             </div>
-            <button onclick="addNewCoOrg()" class="btn-pill bg-[#0F766E]">➕ Add Co-Organizer</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="syncCoOrgRole" class="px-2.5 py-2 border rounded-xl text-xs font-bold bg-[#FDFBF7]">
+                <option value="COORDINATOR">Role: COORDINATOR</option>
+                <option value="OBSERVER">Role: OBSERVER</option>
+                <option value="ADMIN">Role: ADMIN</option>
+              </select>
+              <button onclick="syncCoOrganizersToUsers()" class="btn-pill bg-[#4F46E5]">🔄 Sync to User Accounts</button>
+              <button onclick="addNewCoOrg()" class="btn-pill bg-[#0F766E]">➕ Add Co-Organizer</button>
+            </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
@@ -1901,7 +1924,7 @@
                     <td class="p-2.5">${u.Email || '-'}</td>
                     <td class="p-2.5 font-mono font-bold text-[#D94E1F]">${u.Password}</td>
                     <td class="p-2.5 text-slate-400">${u.Last_Login || '-'}</td>
-                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 26 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/26)</button>`}</td>` : ''}
+                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 27 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/27)</button>`}</td>` : ''}
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -1964,13 +1987,127 @@
       if (r.success) { closeModal(); switchTab("users"); }
     }
 
+    const FAQ_CATEGORIES = [
+      "Documents & Deadlines",
+      "Interview Slots & Teams",
+      "Part-Time Rules",
+      "Profile & Publications",
+      "Marks & Results",
+      "General"
+    ];
+    let faqSearchText = "";
+    let faqActiveCat = "ALL";
+    function onFaqSearch(val) { faqSearchText = val; renderActiveView(); const inp = document.getElementById("faqSearchInp"); if (inp) { inp.focus(); inp.setSelectionRange(val.length, val.length); } }
+    function setFaqCat(c) { faqActiveCat = c; renderActiveView(); }
+
+    function suggestFaqCategories(text) {
+      const s = String(text || "").toLowerCase();
+      const hits = [];
+      if (/doc|cv|resume|scorecard|mark|degree|upload|pdf|17\/12|20\/12|deadline|verif|pending|drive/.test(s)) hits.push("Documents & Deadlines");
+      if (/slot|time|date|teams|link|breakout|room|lobby|book|resched|meeting|21|22|23|name/.test(s)) hits.push("Interview Slots & Teams");
+      if (/part.?time|noc|co.?guide|annexure|experience|permanent|external|organization/.test(s)) hits.push("Part-Time Rules");
+      if (/profile|scopus|orcid|publication|password|login|photo|email|phone/.test(s)) hits.push("Profile & Publications");
+      if (/result|select|waitlist|score|eval|offer|allot|status/.test(s)) hits.push("Marks & Results");
+      return hits.length ? hits : ["General"];
+    }
+
     function renderQueries() {
       const qs = appData.queries || [];
+      const faqs = appData.faqs || [];
+      const canManageFaqs = can("manage_announcements_faqs");
+      const canAnswer = can("answer_resolve_queries");
+      const fq = faqSearchText.trim().toLowerCase();
+
+      // Group FAQs intelligently — an FAQ tagged with multiple categories repeats under each relevant group
+      const groupedFaqs = {};
+      faqs.forEach(f => {
+        if (fq && !String(f.Question || "").toLowerCase().includes(fq) && !String(f.Answer || "").toLowerCase().includes(fq)) return;
+        const cats = String(f.Categories || "General").split(",").map(c => c.trim()).filter(Boolean);
+        const catList = cats.length ? cats : ["General"];
+        catList.forEach(cat => {
+          if (faqActiveCat !== "ALL" && cat !== faqActiveCat) return;
+          if (!groupedFaqs[cat]) groupedFaqs[cat] = [];
+          groupedFaqs[cat].push(f);
+        });
+      });
+      const catNames = Object.keys(groupedFaqs).sort((a, b) => {
+        const ia = FAQ_CATEGORIES.indexOf(a), ib = FAQ_CATEGORIES.indexOf(b);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+
       return `
-        <div class="card-warm p-6 space-y-4">
-          <h3 class="text-lg font-extrabold text-slate-800">Portal Queries & Helpdesk</h3>
-          <div class="flex gap-2"><input id="qMsg" type="text" placeholder="Type your query..." class="flex-1 px-3 py-2 border rounded-xl text-sm" /><button onclick="postQuery()" class="btn-pill bg-[#D94E1F]">Send</button></div>
-          <div class="space-y-2 text-xs">${qs.slice().reverse().map(q => `<div class="p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] flex items-start justify-between gap-3"><div><b>${q.Sender_Name} (${q.Sender_Role})</b> <span class="text-slate-400">• ${q.Timestamp} IST</span> ${q.Is_Resolved==='YES' ? '<span class="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Resolved</span>' : ''}<div class="mt-1 text-slate-700">${q.Message}</div></div>${q.Is_Resolved!=='YES' && can("answer_resolve_queries") ? `<button onclick="resolveQueryItem('${q.Query_ID}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] shrink-0">✓ Resolve</button>` : ''}</div>`).join("") || '<div class="text-slate-400">No queries yet.</div>'}</div>
+        <div class="space-y-6">
+          <!-- Grouped Public FAQs Section -->
+          <div class="card-warm p-6 space-y-4 border-l-4 border-l-amber-500">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-800">❓ Frequently Asked Questions (${faqs.length})</h3>
+                <p class="text-xs text-slate-500">Check common answers grouped by topic before posting a new query. Multi-topic FAQs appear under every relevant group.</p>
+              </div>
+              ${canManageFaqs ? `<button onclick="openAddFaqModal()" class="btn-pill bg-[#D94E1F]">➕ Add FAQ</button>` : ''}
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+              <input id="faqSearchInp" type="text" value="${faqSearchText}" oninput="onFaqSearch(this.value)" placeholder="Search FAQs by keyword..." class="md:col-span-2 px-3.5 py-2 border rounded-xl text-sm" />
+              <select onchange="setFaqCat(this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
+                <option value="ALL">All Categories</option>
+                ${FAQ_CATEGORIES.map(c => `<option value="${c}" ${faqActiveCat===c?'selected':''}>${c}</option>`).join("")}
+              </select>
+            </div>
+
+            ${catNames.length ? `
+              <div class="space-y-3">
+                ${catNames.map(cat => `
+                  <div class="border border-[#EFE8DF] rounded-xl overflow-hidden">
+                    <div class="bg-[#FDFBF7] px-4 py-2 border-b border-[#EFE8DF] flex items-center justify-between">
+                      <span class="font-extrabold text-xs text-[#D94E1F] uppercase tracking-wider">📂 ${cat}</span>
+                      <span class="text-[11px] font-bold text-slate-500">${groupedFaqs[cat].length} item(s)</span>
+                    </div>
+                    <div class="divide-y bg-white">
+                      ${groupedFaqs[cat].map(f => `
+                        <details class="px-4 py-2.5 group">
+                          <summary class="cursor-pointer font-bold text-xs text-slate-800 flex items-center justify-between gap-2">
+                            <span>Q: ${f.Question}</span>
+                            <span class="flex items-center gap-2 shrink-0">
+                              ${canManageFaqs ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">${f.Target_Role || 'ALL'}</span><button type="button" onclick="event.preventDefault(); deleteFaqItem('${f.FAQ_ID}')" class="text-red-500 hover:text-red-700 font-bold" title="Delete FAQ">✕</button>` : ''}
+                              <span class="text-slate-400">▾</span>
+                            </span>
+                          </summary>
+                          <div class="mt-2 pt-2 border-t border-slate-100 text-xs text-slate-700 leading-relaxed whitespace-pre-line">${f.Answer}</div>
+                        </details>
+                      `).join("")}
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            ` : `<div class="text-center text-slate-400 py-4 text-xs">No FAQs published yet${fq ? ' matching your search' : ''}.</div>`}
+          </div>
+
+          <!-- Helpdesk Queries Thread -->
+          <div class="card-warm p-6 space-y-4">
+            <h3 class="text-lg font-extrabold text-slate-800">💬 Portal Queries &amp; Helpdesk (${qs.length})</h3>
+            <div class="flex gap-2"><input id="qMsg" type="text" placeholder="Still have a question? Type your query for the PhD Office..." class="flex-1 px-3 py-2 border rounded-xl text-sm" /><button onclick="postQuery()" class="btn-pill bg-[#D94E1F]">Send</button></div>
+            <div class="space-y-2.5 text-xs">
+              ${qs.slice().reverse().map(q => `
+                <div class="p-3.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF] space-y-2">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <b>${q.Sender_Name} (${q.Sender_Role})</b> <span class="text-slate-400">• ${q.Timestamp} IST</span>
+                      ${q.Is_Resolved==='YES' ? '<span class="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Resolved</span>' : '<span class="ml-2 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Open</span>'}
+                      <div class="mt-1 text-slate-800">${q.Message}</div>
+                    </div>
+                    ${canAnswer ? `<button onclick="openReplyQueryModal('${q.Query_ID}')" class="px-3 py-1.5 rounded-lg ${q.Is_Resolved==='YES' ? 'bg-slate-600' : 'bg-emerald-600'} text-white font-bold text-[11px] shrink-0">💬 ${q.Is_Resolved==='YES' ? 'Edit Reply / FAQ' : 'Reply & Resolve'}</button>` : ''}
+                  </div>
+                  ${q.Office_Reply ? `
+                    <div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950">
+                      <div class="text-[10px] font-extrabold text-emerald-800 uppercase">PhD Office Reply ${q.Replied_At ? `• ${q.Replied_At} IST` : ''}</div>
+                      <div class="mt-0.5 whitespace-pre-line">${q.Office_Reply}</div>
+                    </div>
+                  ` : ''}
+                </div>
+              `).join("") || '<div class="text-slate-400">No queries yet.</div>'}
+            </div>
+          </div>
         </div>
       `;
     }
@@ -2687,7 +2824,10 @@
     async function loadPublicBranding() {
       try {
         const r = await apiCall("getPublicConfig", {});
-        if (r && r.success && r.branding) applyPortalBranding(r.branding);
+        if (r && r.success) {
+          if (r.branding) applyPortalBranding(r.branding);
+          if (r.loginBanners) renderLoginBanners(r.loginBanners);
+        }
       } catch (e) {}
     }
 
@@ -2852,7 +2992,7 @@
 
     async function saveBulkRolePowers() {
       const targetRole = document.getElementById("bulkRoleSel").value;
-      if (!confirm(`Apply these exact 26 power settings to ALL "${targetRole}" users? (You can still adjust individual users afterwards.)`)) return;
+      if (!confirm(`Apply these exact 27 power settings to ALL "${targetRole}" users? (You can still adjust individual users afterwards.)`)) return;
       const updated = {};
       POWER_CATALOG.forEach(cat => cat.items.forEach(([key]) => {
         const el = document.getElementById("bpwr_" + key);
@@ -2991,6 +3131,264 @@
         : "HIDE selection results from Candidates again?";
       if (!confirm(msg)) return;
       const r = await apiCall("publishResults", { requesterRole: currentUser.role, publish: !!pub });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+
+    function isBannerActiveNow(b) {
+      if (!b || String(b.Active).toUpperCase() !== "YES") return false;
+      if (!b.Expires_At_IST) return true;
+      const dt = parseISTDateTime(b.Expires_At_IST);
+      return dt ? (Date.now() <= dt.getTime()) : true;
+    }
+
+    function buildYellowBannerHtml(b) {
+      const isScroll = String(b.Scrolling || "YES").toUpperCase() !== "NO";
+      const expNote = b.Expires_At_IST ? `<span class="ml-3 text-[10px] font-semibold text-amber-700 opacity-80">(Valid until ${b.Expires_At_IST} IST)</span>` : "";
+      if (isScroll) {
+        return `<div class="rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 px-3 py-2 shadow-xs flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-extrabold uppercase shrink-0">📢 NOTICE</span>
+          <div class="runner-wrap flex-1 text-xs font-bold"><div class="runner-track">${b.Message}${expNote}</div></div>
+        </div>`;
+      }
+      return `<div class="rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 px-3.5 py-2 shadow-xs flex items-center gap-2 text-xs font-bold">
+        <span class="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-extrabold uppercase shrink-0">📢 NOTICE</span>
+        <div class="flex-1">${b.Message}${expNote}</div>
+      </div>`;
+    }
+
+    function renderLoginBanners(list) {
+      const box = document.getElementById("loginBannerContainer");
+      if (!box) return;
+      const active = (list || []).filter(isBannerActiveNow);
+      if (!active.length) { box.classList.add("hidden-el"); box.innerHTML = ""; return; }
+      box.innerHTML = active.map(buildYellowBannerHtml).join("");
+      box.classList.remove("hidden-el");
+    }
+
+    function renderAppBanners() {
+      const box = document.getElementById("appBannerContainer");
+      if (!box || !appData || !currentUser) return;
+      const role = String(currentUser.role || "").toUpperCase();
+      const pageKey = String(activeTab || "overview").toUpperCase();
+      const matching = (appData.banners || []).filter(b => {
+        if (!isBannerActiveNow(b)) return false;
+        const rList = String(b.Target_Roles || "ALL").toUpperCase().split(",").map(x => x.trim());
+        const roleMatch = rList.includes("ALL") || rList.includes(role) || (rList.includes("OFFICE") && ["SUPER_ADMIN", "ADMIN", "COORDINATOR", "OBSERVER"].includes(role));
+        if (!roleMatch) return false;
+        const pList = String(b.Target_Pages || "ALL").toUpperCase().split(",").map(x => x.trim());
+        return pList.includes("ALL") || pList.includes(pageKey);
+      });
+      if (!matching.length) { box.classList.add("hidden-el"); box.innerHTML = ""; return; }
+      box.innerHTML = matching.map(buildYellowBannerHtml).join("");
+      box.classList.remove("hidden-el");
+    }
+
+    function renderBannerManagerSection() {
+      if (!can("manage_announcements_faqs")) return "";
+      const list = (appData && appData.banners) || [];
+      return `
+        <div class="card-warm p-5 space-y-3 border-l-4 border-l-amber-500 bg-amber-50/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-extrabold text-amber-800 uppercase tracking-wider">📢 Yellow Information Runner Banners (${list.length})</div>
+              <div class="text-[11px] text-slate-500">Show targeted yellow announcement banners on chosen pages &amp; user roles until a set IST date/time.</div>
+            </div>
+            <button onclick="openAddBannerModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs">➕ New Yellow Banner</button>
+          </div>
+          ${list.length ? `
+            <div class="space-y-2 text-xs">
+              ${list.map(b => `
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex-1 min-w-[200px]">
+                    <div class="font-bold text-amber-950">${b.Message}</div>
+                    <div class="text-[10px] text-amber-800 mt-0.5">Roles: <b>${b.Target_Roles}</b> • Pages: <b>${b.Target_Pages}</b> • Until: <b>${b.Expires_At_IST || 'No Expiry'}</b> • ${b.Scrolling === 'NO' ? 'Static' : 'Scrolling Runner'}</div>
+                  </div>
+                  <button onclick="deleteBannerItem('${b.Banner_ID}')" class="px-2.5 py-1 rounded-lg bg-red-600 text-white font-bold text-[11px]">✕ Remove</button>
+                </div>
+              `).join("")}
+            </div>
+          ` : `<div class="text-xs text-slate-400">No active banners. Click "➕ New Yellow Banner" to post a highlighted notice.</div>`}
+        </div>
+      `;
+    }
+
+    function openAddBannerModal() {
+      const roleOpts = [["ALL","ALL Users"],["CANDIDATE","Candidates"],["GUIDE","Guides"],["OFFICE","PhD Office Staff"],["COORDINATOR","Coordinators"],["OBSERVER","Observers"]];
+      const pageOpts = [["ALL","ALL Pages"],["LOGIN","Login Page"],["OVERVIEW","Overview"],["DOCUMENTS","Upload Documents"],["INTERVIEWS","My Interviews / Enter Marks"],["APPLICANTS","View Applications & Book Slots"],["SLOTS","Teams Hub & Slots / Schedule"],["EXPLORER","Match Explorer"],["QUERIES","Queries & FAQs"],["PROFILE","Profile"]];
+      openModal("📢 Create Yellow Information Runner Banner", `
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Banner Message</label>
+            <textarea id="bnMsg" rows="3" placeholder="e.g. Reminder: Upload CV, Scorecard & PG Degree before 17/12/2026..." class="w-full px-3 py-2 border rounded-xl text-sm"></textarea>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Show to User Roles (Select 1 or more)</label>
+            <div class="flex flex-wrap gap-2">${roleOpts.map(([k, lbl]) => `<label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-[#FDFBF7] cursor-pointer"><input type="checkbox" class="bn-role accent-[#D94E1F]" value="${k}" ${k==='ALL'?'checked':''}/><span>${lbl}</span></label>`).join("")}</div>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Show on Portal Pages (Select 1 or more)</label>
+            <div class="flex flex-wrap gap-2">${pageOpts.map(([k, lbl]) => `<label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-[#FDFBF7] cursor-pointer"><input type="checkbox" class="bn-page accent-[#D94E1F]" value="${k}" ${k==='ALL'?'checked':''}/><span>${lbl}</span></label>`).join("")}</div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Display Until IST (dd-mm-yyyy HH:mm)</label>
+              <input id="bnExp" placeholder="e.g. 23-12-2026 18:00" class="w-full px-3 py-2 border rounded-xl font-semibold" />
+            </div>
+            <div class="flex items-end pb-1">
+              <label class="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                <input id="bnScroll" type="checkbox" checked class="w-4 h-4 accent-[#D94E1F]" />
+                <span>Scrolling Runner Ticker</span>
+              </label>
+            </div>
+          </div>
+          <button onclick="submitNewBanner()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm">📢 Publish Yellow Banner</button>
+        </div>
+      `);
+    }
+
+    async function submitNewBanner() {
+      const roles = [...document.querySelectorAll(".bn-role:checked")].map(el => el.value);
+      const pages = [...document.querySelectorAll(".bn-page:checked")].map(el => el.value);
+      const r = await apiCall("saveBanner", {
+        requesterRole: currentUser.role, requesterName: currentUser.name,
+        message: document.getElementById("bnMsg").value.trim(),
+        targetRoles: roles.length ? roles.join(",") : "ALL",
+        targetPages: pages.length ? pages.join(",") : "ALL",
+        expiresAtIST: document.getElementById("bnExp").value.trim(),
+        scrolling: document.getElementById("bnScroll").checked
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
+    }
+
+    async function deleteBannerItem(bannerId) {
+      if (!confirm("Remove this yellow banner?")) return;
+      const r = await apiCall("deleteBanner", { requesterRole: currentUser.role, bannerId });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+    async function syncCoOrganizersToUsers() {
+      const defRole = document.getElementById("syncCoOrgRole")?.value || "COORDINATOR";
+      if (!confirm(`Auto-create login accounts (default role: ${defRole}) for all active Co-Organizers who don't have one yet, and sync any edited names/emails?`)) return;
+      showToast("Syncing Co-Organizers to User Accounts...");
+      const r = await apiCall("syncOfficeMembersToUsers", { requesterRole: currentUser.role, defaultRole: defRole });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+    function openFaqsShortcut() {
+      switchTab("queries");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function openReplyQueryModal(queryId) {
+      const q = (appData.queries || []).find(x => String(x.Query_ID) === String(queryId));
+      if (!q) return;
+      const suggested = suggestFaqCategories(q.Message);
+      const defaultAudience = ["GUIDE", "CANDIDATE"].includes(String(q.Sender_Role || "").toUpperCase()) ? String(q.Sender_Role).toUpperCase() : "ALL";
+      openModal("💬 Reply, Resolve & Publish to FAQs", `
+        <div class="space-y-3 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 border">
+            <div class="font-bold text-slate-600">${q.Sender_Name} (${q.Sender_Role}) • ${q.Timestamp}</div>
+            <div class="mt-1 text-slate-800">${q.Message}</div>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Official PhD Office Reply</label>
+            <textarea id="rqReply" rows="3" placeholder="Type your official answer..." class="w-full px-3 py-2 border rounded-xl text-sm">${q.Office_Reply || ''}</textarea>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
+            <label class="flex items-center gap-2 font-extrabold text-amber-900 cursor-pointer">
+              <input id="rqPubFaq" type="checkbox" checked onchange="document.getElementById('rqFaqFields').classList.toggle('hidden-el', !this.checked)" class="w-4 h-4 accent-[#D94E1F]" />
+              <span>📚 Also publish this Q&amp;A to Public FAQs (Intelligently Grouped)</span>
+            </label>
+            <div id="rqFaqFields" class="space-y-2.5">
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">Public FAQ Question (remove personal names/App No if any)</label>
+                <input id="rqFaqQ" value="${String(q.Message || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-1.5 border rounded-lg bg-white" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">Group Under Categories (Auto-Suggested — select multiple to repeat across groups)</label>
+                <div class="flex flex-wrap gap-1.5">
+                  ${FAQ_CATEGORIES.map(c => `<label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-white cursor-pointer"><input type="checkbox" class="rq-cat accent-[#D94E1F]" value="${c}" ${suggested.includes(c)?'checked':''}/><span>${c}</span></label>`).join("")}
+                </div>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">Visible To</label>
+                <select id="rqFaqTarget" class="w-full px-3 py-1.5 border rounded-lg bg-white font-semibold">
+                  <option value="ALL" ${defaultAudience==='ALL'?'selected':''}>ALL Users</option>
+                  <option value="CANDIDATE" ${defaultAudience==='CANDIDATE'?'selected':''}>Candidates Only</option>
+                  <option value="GUIDE" ${defaultAudience==='GUIDE'?'selected':''}>Guides Only</option>
+                  <option value="OFFICE">PhD Office Staff Only</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <button onclick="submitReplyAndResolve('${q.Query_ID}')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">✓ Save Reply &amp; Resolve</button>
+        </div>
+      `);
+    }
+
+    async function submitReplyAndResolve(queryId) {
+      const pub = !!document.getElementById("rqPubFaq").checked;
+      const cats = [...document.querySelectorAll(".rq-cat:checked")].map(el => el.value);
+      const r = await apiCall("replyAndResolveQuery", {
+        requesterRole: currentUser.role, queryId,
+        replyText: document.getElementById("rqReply").value.trim(),
+        publishToFaq: pub,
+        faqQuestion: document.getElementById("rqFaqQ").value.trim(),
+        faqCategories: cats.length ? cats.join(",") : "General",
+        faqTargetRole: document.getElementById("rqFaqTarget").value
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
+    }
+
+    function openAddFaqModal() {
+      openModal("➕ Add Public FAQ", `
+        <div class="space-y-3 text-xs">
+          <div><label class="block font-bold text-slate-600 mb-1">Question</label><input id="nfQ" oninput="autoCheckNewFaqCats(this.value)" placeholder="e.g. Can I attend the interview if my documents show Pending?" class="w-full px-3 py-2 border rounded-xl text-sm" /></div>
+          <div><label class="block font-bold text-slate-600 mb-1">Official Answer</label><textarea id="nfA" rows="3" placeholder="Enter clear answer..." class="w-full px-3 py-2 border rounded-xl text-sm"></textarea></div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Categories (Select multiple to repeat in each group)</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${FAQ_CATEGORIES.map(c => `<label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-[#FDFBF7] cursor-pointer"><input type="checkbox" class="nf-cat accent-[#D94E1F]" value="${c}" ${c==='General'?'checked':''}/><span>${c}</span></label>`).join("")}
+            </div>
+          </div>
+          <div><label class="block font-bold text-slate-600 mb-1">Visible To</label>
+            <select id="nfTarget" class="w-full px-3 py-2 border rounded-xl font-semibold">
+              <option value="ALL">ALL Users</option><option value="CANDIDATE">Candidates Only</option>
+              <option value="GUIDE">Guides Only</option><option value="OFFICE">PhD Office Staff Only</option>
+            </select>
+          </div>
+          <button onclick="submitNewFaq()" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-sm">💾 Save FAQ</button>
+        </div>
+      `);
+    }
+
+    function autoCheckNewFaqCats(txt) {
+      const sug = suggestFaqCategories(txt);
+      document.querySelectorAll(".nf-cat").forEach(el => { el.checked = sug.includes(el.value); });
+    }
+
+    async function submitNewFaq() {
+      const cats = [...document.querySelectorAll(".nf-cat:checked")].map(el => el.value);
+      const r = await apiCall("saveFaq", {
+        requesterRole: currentUser.role,
+        question: document.getElementById("nfQ").value.trim(),
+        answer: document.getElementById("nfA").value.trim(),
+        categories: cats.length ? cats.join(",") : "General",
+        targetRole: document.getElementById("nfTarget").value
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
+    }
+
+    async function deleteFaqItem(faqId) {
+      if (!confirm("Remove this FAQ?")) return;
+      const r = await apiCall("deleteFaq", { requesterRole: currentUser.role, faqId });
       showToast(r.success ? r.message : r.error, !r.success);
       if (r.success) refreshData();
     }
