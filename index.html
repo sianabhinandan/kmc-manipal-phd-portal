@@ -976,20 +976,55 @@
             <div><span class="text-slate-400">Phone:</span> <b>${cand["Phone"] || '-'}</b></div>
             <div><span class="text-slate-400">Exam:</span> <b>${cand["Exam Type"] || '-'} (${Number(cand["MET Marks (Out of 35)"] || (apps[0] && apps[0].MET_Marks_35) || 0).toFixed(2)} / 35)</b></div>
             <div><span class="text-slate-400">Docs Status:</span> <b class="text-[#D94E1F]">${cand["Docs_Verified"] || 'Pending'}</b></div>
-            ${cand["Drive_Folder_URL"] ? `<div class="col-span-2 pt-1"><a href="${cand["Drive_Folder_URL"]}" target="_blank" class="text-sky-700 font-bold underline">📁 Open Candidate Google Drive Folder ↗</a></div>` : ''}
+
           </div>
 
-          <div>
-            <div class="font-extrabold text-slate-800 mb-1.5">Uploaded Documents (${docs.length})</div>
-            <div class="divide-y border rounded-xl px-3 bg-white">
-              ${docs.length ? docs.map(d => `
-                <div class="py-2 flex items-center justify-between gap-2">
-                  <div><b>${d.Doc_Type}</b><div class="text-[10px] text-slate-400">${d.File_Name} • ${d.Uploaded_At}</div></div>
-                  <a href="${d.Drive_File_URL}" target="_blank" class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold shrink-0">View ↗</a>
+          ${(() => {
+            const reqDocs = [
+              { val: "CV_Resume", label: "CV / Resume", deadline: "Before 17/12/2026" },
+              { val: "MET_GATE_NET_Scorecard", label: "MET / GATE / NET Scorecard", deadline: "Before 17/12/2026" },
+              { val: "PG_Degree_MarksCards", label: "PG Degree & Marks Cards", deadline: "Before 17/12/2026" },
+              ...(isPT ? [
+                { val: "PT_NOC_Experience_2Yrs", label: "Part-Time: NOC & 2-Yr Permanent Exp Proof", deadline: "Before 20/12/2026" },
+                { val: "PT_CoGuide_CV_Consent", label: "Part-Time: External Co-Guide CV & Consent", deadline: "Before 20/12/2026" }
+              ] : [])
+            ];
+            const uploadedTypes = new Set(docs.map(d => String(d.Doc_Type || "").trim()));
+            const pendingDocs = reqDocs.filter(r => !uploadedTypes.has(r.val));
+            return `
+              <div class="space-y-3">
+                <div>
+                  <div class="font-extrabold text-emerald-800 mb-1.5 flex items-center justify-between">
+                    <span>✅ Uploaded Documents (${docs.length})</span>
+                    <span class="text-[10px] font-bold text-slate-400">${pendingDocs.length === 0 ? 'All Mandatory Docs Uploaded' : `${pendingDocs.length} Mandatory Pending`}</span>
+                  </div>
+                  <div class="divide-y border border-emerald-200 rounded-xl px-3 bg-white">
+                    ${docs.length ? docs.map(d => `
+                      <div class="py-2 flex items-center justify-between gap-2">
+                        <div><b>${d.Doc_Type}</b><div class="text-[10px] text-slate-400">${d.File_Name} • ${d.Uploaded_At}</div></div>
+                        <a href="${d.Drive_File_URL}" target="_blank" class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold shrink-0">View ↗</a>
+                      </div>
+                    `).join("") : `<div class="py-3 text-slate-400 text-center">No documents uploaded yet by the candidate.</div>`}
+                  </div>
                 </div>
-              `).join("") : `<div class="py-3 text-slate-400 text-center">No documents uploaded yet.</div>`}
-            </div>
-          </div>
+
+                <div>
+                  <div class="font-extrabold text-amber-800 mb-1.5">⏳ Upload Pending Documents (${pendingDocs.length})</div>
+                  <div class="divide-y border border-amber-200 rounded-xl px-3 bg-amber-50/40">
+                    ${pendingDocs.length ? pendingDocs.map(p => `
+                      <div class="py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <div class="font-bold text-slate-800">${p.label}</div>
+                          <div class="text-[10px] text-amber-800 font-semibold">${p.deadline}</div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold shrink-0">To be uploaded by the candidate</span>
+                      </div>
+                    `).join("") : `<div class="py-2.5 text-emerald-700 font-bold text-center">✓ All mandatory documents have been uploaded by the candidate.</div>`}
+                  </div>
+                </div>
+              </div>
+            `;
+          })()}
 
           ${isPT || pt ? `
           <div>
@@ -1244,7 +1279,7 @@
             <span class="text-[11px] text-slate-500">Guides can pick &amp; modify slots until <b>${cfg.GUIDE_SLOT_LOCK_DATE || '20-12-2026'}</b> IST. After that, only PhD Office can alter schedules.</span>
             <div class="flex flex-wrap gap-2">
               ${can("generate_slots") ? `<button onclick="generateSlots()" class="btn-pill bg-[#D94E1F]">✅ Confirm &amp; Generate Final Slots</button>` : ''}
-              ${can("export_office_roster") ? `<button onclick="printRosterPDF()" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Roster PDF</button><button onclick="downloadRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Roster Word (.doc)</button>` : ''}
+              ${can("export_office_roster") ? `<button onclick="openRosterPreviewModal()" class="btn-pill bg-[#0369A1]">🖨️ Preview &amp; Print Roster</button><button onclick="downloadRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Roster Word (.doc)</button>` : ''}
             </div>
           </div>
 
@@ -2700,14 +2735,267 @@
 </html>`;
     }
 
-    function printRosterPDF() {
+    let rosterFlt = { date: "ALL", member: "ALL", room: "ALL", guide: "ALL", candidate: "ALL", status: "ALL" };
+
+    function getAllRosterRows() {
+      const existingSlots = (appData && appData.slots) || [];
+      if (existingSlots.length) {
+        return existingSlots.map(s => {
+          const isBk = String(s.Is_Booked).toUpperCase() === "YES";
+          return {
+            date: s.Date_IST || "",
+            time: `${cleanTimeDisplay(s.Start_Time)} – ${cleanTimeDisplay(s.End_Time)}`,
+            sortTime: cleanTimeDisplay(s.Start_Time),
+            member: s.Member_Name || "",
+            room: s.Breakout_Room_Name || "Room",
+            guide: isBk ? (s.Guide_Name || "-") : "-",
+            candidate: isBk ? `${s.Candidate_Name || ""}${s.Application_Number ? ` (${s.Application_Number})` : ""}` : "-",
+            proposal: isBk ? (s.Proposal_ID || "-") : "-",
+            status: isBk ? "Booked" : "Available"
+          };
+        }).sort((a, b) => (a.date + a.sortTime + a.room).localeCompare(b.date + b.sortTime + b.room));
+      }
+      // Fallback to simulated roster if no slots saved in sheet yet
+      const sim = computeRosterSimulation();
+      const rows = [];
+      sim.days.forEach(d => d.shiftBlocks.forEach(sb => sb.slots.forEach(tb => sb.assignments.forEach(a => {
+        rows.push({
+          date: d.date, time: `${tb.shortStart} – ${tb.shortEnd}`, sortTime: tb.shortStart,
+          member: a.member.Member_Name || "", room: a.room || "Room",
+          guide: "-", candidate: "-", proposal: "-", status: "Available"
+        });
+      }))));
+      return rows;
+    }
+
+    function getFilteredRosterRows() {
+      return getAllRosterRows().filter(r => {
+        if (rosterFlt.date !== "ALL" && r.date !== rosterFlt.date) return false;
+        if (rosterFlt.member !== "ALL" && r.member !== rosterFlt.member) return false;
+        if (rosterFlt.room !== "ALL" && r.room !== rosterFlt.room) return false;
+        if (rosterFlt.guide !== "ALL" && r.guide !== rosterFlt.guide) return false;
+        if (rosterFlt.candidate !== "ALL" && r.candidate !== rosterFlt.candidate) return false;
+        if (rosterFlt.status !== "ALL" && r.status !== rosterFlt.status) return false;
+        return true;
+      });
+    }
+
+    function openRosterPreviewModal() {
+      rosterFlt = { date: "ALL", member: "ALL", room: "ALL", guide: "ALL", candidate: "ALL", status: "ALL" };
+      const all = getAllRosterRows();
+      const uniq = (arr) => [...new Set(arr.filter(v => v && v !== "-"))].sort();
+      const dates = uniq(all.map(r => r.date));
+      const members = uniq(all.map(r => r.member));
+      const rooms = uniq(all.map(r => r.room));
+      const guides = uniq(all.map(r => r.guide));
+      const candidates = uniq(all.map(r => r.candidate));
+
+      // Expand modal container width for comfortable roster preview on desktop & mobile
+      const modalCard = document.querySelector("#modalOverlay > div");
+      if (modalCard) { modalCard.classList.remove("max-w-lg"); modalCard.classList.add("max-w-5xl"); }
+
+      openModal("📋 Interview Roster Preview & Print / PDF", `
+        <div class="space-y-4 text-xs">
+          <!-- Filters Bar -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 bg-[#FDFBF7] p-3 rounded-xl border border-[#EFE8DF]">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Date</label>
+              <select id="rfDate" onchange="updateRosterPreviewTable()" class="w-full px-2 py-1.5 border rounded-lg font-semibold bg-white">
+                <option value="ALL">All Dates (${dates.length})</option>
+                ${dates.map(v => `<option value="${v}">${v}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Office Member</label>
+              <select id="rfMember" onchange="updateRosterPreviewTable()" class="w-full px-2 py-1.5 border rounded-lg font-semibold bg-white">
+                <option value="ALL">All Members (${members.length})</option>
+                ${members.map(v => `<option value="${v}">${v}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Breakout Room</label>
+              <select id="rfRoom" onchange="updateRosterPreviewTable()" class="w-full px-2 py-1.5 border rounded-lg font-semibold bg-white">
+                <option value="ALL">All Rooms (${rooms.length})</option>
+                ${rooms.map(v => `<option value="${v}">${v}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Research Guide</label>
+              <select id="rfGuide" onchange="updateRosterPreviewTable()" class="w-full px-2 py-1.5 border rounded-lg font-semibold bg-white">
+                <option value="ALL">All Guides (${guides.length})</option>
+                ${guides.map(v => `<option value="${v}">${v}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Candidate</label>
+              <select id="rfCand" onchange="updateRosterPreviewTable()" class="w-full px-2 py-1.5 border rounded-lg font-semibold bg-white">
+                <option value="ALL">All Candidates (${candidates.length})</option>
+                ${candidates.map(v => `<option value="${v}">${v}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Slot Status</label>
+              <select id="rfStatus" onchange="updateRosterPreviewTable()" class="w-full px-2 py-1.5 border rounded-lg font-semibold bg-white">
+                <option value="ALL">Booked + Free</option>
+                <option value="Booked">Booked Only</option>
+                <option value="Available">Available Only</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Action Buttons + Live Count -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="rosterPreviewCount" class="font-extrabold text-slate-700"></div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="printRosterPDF(true)" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Filtered PDF</button>
+              <button type="button" onclick="downloadFilteredRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Filtered Word (.doc)</button>
+            </div>
+          </div>
+
+          <!-- Live Preview Container (Mobile Cards + Desktop Table) -->
+          <div id="rosterPreviewBody" class="max-h-[55vh] overflow-y-auto"></div>
+        </div>
+      `);
+      updateRosterPreviewTable();
+    }
+
+    function updateRosterPreviewTable() {
+      rosterFlt.date = document.getElementById("rfDate")?.value || "ALL";
+      rosterFlt.member = document.getElementById("rfMember")?.value || "ALL";
+      rosterFlt.room = document.getElementById("rfRoom")?.value || "ALL";
+      rosterFlt.guide = document.getElementById("rfGuide")?.value || "ALL";
+      rosterFlt.candidate = document.getElementById("rfCand")?.value || "ALL";
+      rosterFlt.status = document.getElementById("rfStatus")?.value || "ALL";
+
+      const rows = getFilteredRosterRows();
+      const cntEl = document.getElementById("rosterPreviewCount");
+      if (cntEl) cntEl.textContent = `Showing ${rows.length} slot(s) (${rows.filter(r => r.status === 'Booked').length} Booked, ${rows.filter(r => r.status === 'Available').length} Available)`;
+
+      const body = document.getElementById("rosterPreviewBody");
+      if (!body) return;
+      if (!rows.length) {
+        body.innerHTML = `<div class="p-8 text-center text-slate-400 border rounded-xl">No roster slots match the selected filters.</div>`;
+        return;
+      }
+
+      // Mobile-friendly stacked cards (< md) + clean separate-column table (>= md)
+      const mobileCards = `
+        <div class="md:hidden space-y-2.5">
+          ${rows.map(r => `
+            <div class="p-3 rounded-xl border ${r.status === 'Booked' ? 'border-orange-200 bg-orange-50/30' : 'border-emerald-200 bg-emerald-50/30'} space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-extrabold text-slate-900">📅 ${r.date} • ${r.time} IST</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${r.status === 'Booked' ? 'bg-orange-100 text-[#D94E1F]' : 'bg-emerald-100 text-emerald-800'}">${r.status}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1 text-[11px] pt-1">
+                <div><span class="text-slate-400">Room:</span> <b>${r.room}</b></div>
+                <div><span class="text-slate-400">Member:</span> <b>${r.member}</b></div>
+                <div><span class="text-slate-400">Guide:</span> <b>${r.guide}</b></div>
+                <div><span class="text-slate-400">Candidate:</span> <b>${r.candidate}</b></div>
+              </div>
+            </div>
+          `).join("")}
+        </div>`;
+
+      const desktopTable = `
+        <div class="hidden md:block overflow-x-auto border border-[#EFE8DF] rounded-xl">
+          <table class="w-full text-xs text-left bg-white">
+            <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b sticky top-0">
+              <tr>
+                <th class="p-2.5">Date (IST)</th>
+                <th class="p-2.5">Time Slot</th>
+                <th class="p-2.5">Office Member</th>
+                <th class="p-2.5">Breakout Room</th>
+                <th class="p-2.5">Research Guide</th>
+                <th class="p-2.5">Candidate</th>
+                <th class="p-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              ${rows.map(r => `
+                <tr class="${r.status === 'Booked' ? 'bg-white' : 'bg-emerald-50/20'}">
+                  <td class="p-2.5 font-bold whitespace-nowrap">${r.date}</td>
+                  <td class="p-2.5 font-bold text-[#D94E1F] whitespace-nowrap">${r.time}</td>
+                  <td class="p-2.5 font-semibold">${r.member}</td>
+                  <td class="p-2.5">${r.room}</td>
+                  <td class="p-2.5 font-semibold">${r.guide}</td>
+                  <td class="p-2.5">${r.candidate}</td>
+                  <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Booked' ? 'bg-orange-100 text-[#D94E1F]' : 'bg-emerald-100 text-emerald-800'}">${r.status}</span></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>`;
+
+      body.innerHTML = mobileCards + desktopTable;
+    }
+
+    function buildFilteredRosterPrintHtml() {
+      const rows = getFilteredRosterRows();
+      const cfg = (appData && appData.config) || {};
+      const inst = cfg.INSTITUTION_NAME || "Kasturba Medical College, Manipal";
+      const batch = cfg.BATCH_NAME || "PhD MET 2026-27 Batch 2";
+      const activeFilters = Object.entries(rosterFlt).filter(([k, v]) => v !== "ALL").map(([k, v]) => `${k.toUpperCase()}: ${v}`).join(" | ") || "All Slots";
+
+      return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>KMC Manipal PhD Interview Roster - ${batch}</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #1E293B; margin: 20px; font-size: 10pt; }
+    h1 { color: #D94E1F; font-size: 15pt; margin: 0 0 4px 0; }
+    .meta { background: #FDFBF7; border: 1px solid #E2D9CE; padding: 8px 12px; font-size: 9pt; margin: 8px 0 14px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+    th { background: #D94E1F; color: #FFFFFF; padding: 6px 7px; text-align: left; border: 1px solid #C84318; }
+    td { padding: 5px 7px; border: 1px solid #D6CFC7; vertical-align: top; }
+    tr:nth-child(even) td { background: #FAF7F2; }
+    @media print { body { margin: 8mm; } tr { page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <h1>${inst} — PhD Interview Roster</h1>
+  <div class="meta">
+    <b>Batch:</b> ${batch} &nbsp;|&nbsp; <b>Filters:</b> ${activeFilters} &nbsp;|&nbsp; <b>Total Rows:</b> ${rows.length} &nbsp;|&nbsp; <b>Generated:</b> ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Date (IST)</th><th>Time Slot</th><th>Office Member</th><th>Breakout Room</th><th>Research Guide</th><th>Candidate</th><th>Proposal ID</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rows.map(r => `<tr>
+        <td><b>${r.date}</b></td><td><b>${r.time}</b></td><td>${r.member}</td><td>${r.room}</td><td>${r.guide}</td><td>${r.candidate}</td><td>${r.proposal}</td><td><b>${r.status}</b></td>
+      </tr>`).join("")}
+    </tbody>
+  </table>
+</body>
+</html>`;
+    }
+
+    function printRosterPDF(useFiltered = false) {
       const w = window.open("", "_blank");
       if (!w) { showToast("Please allow pop-ups in your browser to Print / Save PDF.", true); return; }
       w.document.open();
-      w.document.write(buildOfficeRosterDocHtml());
+      w.document.write(useFiltered ? buildFilteredRosterPrintHtml() : buildOfficeRosterDocHtml());
       w.document.close();
       w.focus();
       setTimeout(() => w.print(), 350);
+    }
+
+    function downloadFilteredRosterWord() {
+      const htmlDoc = buildFilteredRosterPrintHtml();
+      const blob = new Blob(["﻿", htmlDoc], { type: "application/msword" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "KMC_Manipal_PhD_Filtered_Roster_2026.doc";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Filtered Word Roster (.doc) downloaded!");
     }
 
     function downloadRosterWord() {
@@ -2885,7 +3173,7 @@
     }
 
     function openModal(title, html) { document.getElementById("modalTitle").textContent = title; document.getElementById("modalBody").innerHTML = html; document.getElementById("modalOverlay").classList.remove("hidden-el"); }
-    function closeModal() { document.getElementById("modalOverlay").classList.add("hidden-el"); }
+    function closeModal() { document.getElementById("modalOverlay").classList.add("hidden-el"); const mc = document.querySelector("#modalOverlay > div"); if (mc) { mc.classList.remove("max-w-5xl"); mc.classList.add("max-w-lg"); } }
 
     async function syncMyPublications() {
       const scopusId = document.getElementById("profScopus").value.trim();
