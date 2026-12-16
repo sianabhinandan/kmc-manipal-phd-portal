@@ -23,11 +23,25 @@
     .runner-wrap:hover .runner-track { animation-play-state: paused; }
     @keyframes kmcRunner { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
   </style>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <script>
     if ("serviceWorker" in navigator) {
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (swReloading) return;
+        swReloading = true;
+        window.location.reload();
+      });
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js").catch(() => {});
+        navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((reg) => {
+          reg.update().catch(() => {});
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") reg.update().catch(() => {});
+          });
+        }).catch(() => {});
       });
     }
   </script>
@@ -291,6 +305,7 @@
       if (currentUser && !enriched.requesterId) enriched.requesterId = currentUser.userId;
       const res = await fetch(PORTAL_CONFIG.API_URL, {
         method: "POST",
+        cache: "no-store",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ apiSecret: PORTAL_CONFIG.API_SECRET, action, payload: enriched })
       });
@@ -425,26 +440,84 @@
 
     function switchTab(id) { activeTab = id; renderNavTabs(); renderActiveView(); }
 
-    async function refreshData() {
-      document.getElementById("mainContent").innerHTML = `<div class="card-warm p-10 text-center text-slate-500 font-semibold">Loading KMC Manipal Command Center...</div>`;
-      const res = await apiCall("getDashboardData", { userId: currentUser.userId, role: currentUser.role });
-      if (!res.success) { showToast(res.error, true); if (String(res.error).includes("PORTAL_CLOSED")) logout(); return; }
-      appData = res;
-      if (res.config) applyPortalBranding(res.config);
-      if (currentUser) {
-        if (res.permissions) currentUser.permissions = res.permissions;
-        if (Array.isArray(res.roles) && res.roles.length) {
-          currentUser.roles = res.roles;
-          if (!currentUser.roles.includes(currentUser.role)) currentUser.role = currentUser.roles[0];
-        }
-        localStorage.setItem("kmc_user", JSON.stringify(currentUser));
-        document.getElementById("topUserRole").textContent = currentUser.role.replace("_", " ");
-        renderRoleSwitcher();
-        renderNavTabs();
-      }
-      updateNotifUI();
-      renderActiveView();
+    let lastSyncAt = 0;
+    let isSyncingNow = false;
+
+    function isUserEditingForm() {
+      const modalOpen = !document.getElementById("modalOverlay").classList.contains("hidden-el");
+      if (modalOpen) return true;
+      const ae = document.activeElement;
+      if (ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName)) return true;
+      return false;
     }
+
+    async function refreshData(silent = false) {
+      if (!currentUser || isSyncingNow) return;
+      isSyncingNow = true;
+      if (!silent) {
+        document.getElementById("mainContent").innerHTML = `<div class="card-warm p-10 text-center text-slate-500 font-semibold">Loading KMC Manipal Command Center...</div>`;
+      }
+      try {
+        const res = await apiCall("getDashboardData", { userId: currentUser.userId, role: currentUser.role });
+        if (!res.success) {
+          if (!silent) showToast(res.error, true);
+          if (String(res.error).includes("PORTAL_CLOSED")) logout();
+          return;
+        }
+        lastSyncAt = Date.now();
+        appData = res;
+        if (res.config) applyPortalBranding(res.config);
+        if (currentUser) {
+          if (res.permissions) currentUser.permissions = res.permissions;
+          if (Array.isArray(res.roles) && res.roles.length) {
+            currentUser.roles = res.roles;
+            if (!currentUser.roles.includes(currentUser.role)) currentUser.role = currentUser.roles[0];
+          }
+          localStorage.setItem("kmc_user", JSON.stringify(currentUser));
+          document.getElementById("topUserRole").textContent = currentUser.role.replace("_", " ");
+          renderRoleSwitcher();
+          renderNavTabs();
+        }
+        updateNotifUI();
+        if (!silent || !isUserEditingForm()) {
+          renderActiveView();
+        }
+      } catch (e) {
+        if (!silent) showToast("Sync failed. Please check your internet connection.", true);
+      } finally {
+        isSyncingNow = false;
+      }
+    }
+
+    function autoSyncIfStale(minAgeMs = 15000) {
+      if (!currentUser || isSyncingNow) return;
+      if (Date.now() - lastSyncAt >= minAgeMs) {
+        refreshData(true);
+      }
+    }
+
+    // Auto-sync when user returns to the app/tab, wakes phone, or restores from iOS/Android bfcache
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (currentUser) autoSyncIfStale(15000);
+        else loadPublicBranding();
+      }
+    });
+    window.addEventListener("pageshow", (ev) => {
+      if (ev.persisted || currentUser) {
+        if (currentUser) autoSyncIfStale(5000);
+        else loadPublicBranding();
+      }
+    });
+    window.addEventListener("online", () => {
+      if (currentUser) autoSyncIfStale(5000);
+    });
+    // Gentle background sync every 90 seconds while visible & not typing
+    setInterval(() => {
+      if (document.visibilityState === "visible" && currentUser && !isUserEditingForm()) {
+        autoSyncIfStale(85000);
+      }
+    }, 90000);
 
     function updateNotifUI() {
       const list = appData.notifications || [];
