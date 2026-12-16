@@ -1414,8 +1414,8 @@
                   ${g.items.map(b => `<tr>
                     <td class="p-2.5 font-bold">${b.Start_Time} - ${b.End_Time}</td>
                     <td class="p-2.5 font-semibold text-[#D94E1F]">${b.Member_Name}</td>
-                    <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})</td>
-                    <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
+                    <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})${b.Candidate_Phone ? `<div class="text-[11px] mt-0.5"><a href="tel:${b.Candidate_Phone}" class="text-sky-700 font-bold hover:underline">📞 ${b.Candidate_Phone}</a></div>` : '<div class="text-[10px] text-slate-400">📞 Not updated</div>'}</td>
+                    <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Guide_Phone ? ` <a href="tel:${b.Guide_Phone}" class="ml-1 text-sky-700 font-bold hover:underline">📞 ${b.Guide_Phone}</a>` : ' <span class="text-[10px] text-slate-400">(No phone)</span>'}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
                     <td class="p-2.5 flex gap-1.5"><button onclick="openCandidateProfileModal('${b.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>${can("book_alter_slots") ? `<button onclick="releaseBookedSlot('${b.Map_ID}')" class="px-2 py-1 rounded-lg bg-amber-600 text-white font-bold" title="Release slot so Guide/Admin can reschedule">🔄 Release</button>` : ''}</td>
                   </tr>`).join("")}
                 </tbody>
@@ -1436,8 +1436,8 @@
                     <td class="p-2.5 font-bold">${b.Date_IST}</td>
                     <td class="p-2.5">${b.Start_Time} - ${b.End_Time}</td>
                     <td class="p-2.5 font-semibold text-[#D94E1F]">${b.Member_Name} (${b.Breakout_Room_Name || 'Room'})</td>
-                    <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})</td>
-                    <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
+                    <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})${b.Candidate_Phone ? `<div class="text-[11px] mt-0.5"><a href="tel:${b.Candidate_Phone}" class="text-sky-700 font-bold hover:underline">📞 ${b.Candidate_Phone}</a></div>` : '<div class="text-[10px] text-slate-400">📞 Not updated</div>'}</td>
+                    <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Guide_Phone ? ` <a href="tel:${b.Guide_Phone}" class="ml-1 text-sky-700 font-bold hover:underline">📞 ${b.Guide_Phone}</a>` : ' <span class="text-[10px] text-slate-400">(No phone)</span>'}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
                     <td class="p-2.5 flex items-center gap-2">
                       <button onclick="openCandidateProfileModal('${b.Application_Number}')" class="px-2 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>
                       ${officialLink ? `<a href="${officialLink}" target="_blank" class="text-[#4F46E5] font-bold underline">Join Hub</a>` : ''}
@@ -2765,7 +2765,9 @@
             member: s.Member_Name || "",
             room: s.Breakout_Room_Name || "Room",
             guide: isBk ? (s.Guide_Name || "-") : "-",
+            guidePhone: isBk ? (s.Guide_Phone || "") : "",
             candidate: isBk ? `${s.Candidate_Name || ""}${s.Application_Number ? ` (${s.Application_Number})` : ""}` : "-",
+            candPhone: isBk ? (s.Candidate_Phone || "") : "",
             proposal: isBk ? (s.Proposal_ID || "-") : "-",
             status: isBk ? "Booked" : "Available"
           };
@@ -2906,8 +2908,8 @@
               <div class="grid grid-cols-2 gap-1 text-[11px] pt-1">
                 <div><span class="text-slate-400">Room:</span> <b>${r.room}</b></div>
                 <div><span class="text-slate-400">Member:</span> <b>${r.member}</b></div>
-                <div><span class="text-slate-400">Guide:</span> <b>${r.guide}</b></div>
-                <div><span class="text-slate-400">Candidate:</span> <b>${r.candidate}</b></div>
+                <div><span class="text-slate-400">Guide:</span> <b>${r.guide}</b>${r.guidePhone ? ` <a href="tel:${r.guidePhone}" class="text-sky-700 font-bold">📞 ${r.guidePhone}</a>` : ''}</div>
+                <div><span class="text-slate-400">Candidate:</span> <b>${r.candidate}</b>${r.candPhone ? ` <a href="tel:${r.candPhone}" class="text-sky-700 font-bold">📞 ${r.candPhone}</a>` : ''}</div>
               </div>
             </div>
           `).join("")}
@@ -2934,8 +2936,8 @@
                   <td class="p-2.5 font-bold text-[#D94E1F] whitespace-nowrap">${r.time}</td>
                   <td class="p-2.5 font-semibold">${r.member}</td>
                   <td class="p-2.5">${r.room}</td>
-                  <td class="p-2.5 font-semibold">${r.guide}</td>
-                  <td class="p-2.5">${r.candidate}</td>
+                  <td class="p-2.5 font-semibold">${r.guide}${r.guidePhone ? `<div class="text-[10px]"><a href="tel:${r.guidePhone}" class="text-sky-700 font-bold hover:underline">📞 ${r.guidePhone}</a></div>` : ''}</td>
+                  <td class="p-2.5">${r.candidate}${r.candPhone ? `<div class="text-[10px]"><a href="tel:${r.candPhone}" class="text-sky-700 font-bold hover:underline">📞 ${r.candPhone}</a></div>` : ''}</td>
                   <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Booked' ? 'bg-orange-100 text-[#D94E1F]' : 'bg-emerald-100 text-emerald-800'}">${r.status}</span></td>
                 </tr>
               `).join("")}
@@ -2982,7 +2984,7 @@
     </thead>
     <tbody>
       ${rows.map(r => `<tr>
-        <td><b>${r.date}</b></td><td><b>${r.time}</b></td><td>${r.member}</td><td>${r.room}</td><td>${r.guide}</td><td>${r.candidate}</td><td>${r.proposal}</td><td><b>${r.status}</b></td>
+        <td><b>${r.date}</b></td><td><b>${r.time}</b></td><td>${r.member}</td><td>${r.room}</td><td>${r.guide}${r.guidePhone ? `<br/><small>Ph: ${r.guidePhone}</small>` : ''}</td><td>${r.candidate}${r.candPhone ? `<br/><small>Ph: ${r.candPhone}</small>` : ''}</td><td>${r.proposal}</td><td><b>${r.status}</b></td>
       </tr>`).join("")}
     </tbody>
   </table>
