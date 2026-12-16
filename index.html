@@ -117,6 +117,11 @@
             <span id="notifBadge" class="hidden-el absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
           </button>
 
+          <div id="roleSwitcherWrap" class="hidden-el flex items-center gap-1.5 bg-[#FFF5EE] border border-[#F8D5C4] rounded-full px-2.5 py-1">
+            <span class="text-[10px] font-extrabold text-[#D94E1F] hidden sm:inline">🔄 Role:</span>
+            <select id="roleSwitcherSelect" onchange="switchActiveRole(this.value)" class="bg-transparent text-xs font-extrabold text-[#1E293B] focus:outline-none cursor-pointer"></select>
+          </div>
+
           <button onclick="switchTab('profile')" class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#EFE8DF] bg-[#FDFBF7] hover:bg-[#FFF5EE] transition">
             <div id="avatarInitial" class="w-8 h-8 rounded-full bg-[#6B3E26] text-white font-bold text-xs flex items-center justify-center">U</div>
             <div class="text-left leading-tight hidden sm:block">
@@ -377,6 +382,7 @@
       document.getElementById("topUserName").textContent = currentUser.name;
       document.getElementById("topUserRole").textContent = currentUser.role.replace("_", " ");
       updateTopAvatar();
+      renderRoleSwitcher();
       renderNavTabs();
       await refreshData();
     }
@@ -425,9 +431,15 @@
       if (!res.success) { showToast(res.error, true); if (String(res.error).includes("PORTAL_CLOSED")) logout(); return; }
       appData = res;
       if (res.config) applyPortalBranding(res.config);
-      if (res.permissions && currentUser) {
-        currentUser.permissions = res.permissions;
+      if (currentUser) {
+        if (res.permissions) currentUser.permissions = res.permissions;
+        if (Array.isArray(res.roles) && res.roles.length) {
+          currentUser.roles = res.roles;
+          if (!currentUser.roles.includes(currentUser.role)) currentUser.role = currentUser.roles[0];
+        }
         localStorage.setItem("kmc_user", JSON.stringify(currentUser));
+        document.getElementById("topUserRole").textContent = currentUser.role.replace("_", " ");
+        renderRoleSwitcher();
         renderNavTabs();
       }
       updateNotifUI();
@@ -1951,11 +1963,11 @@
                   return `<tr>
                     <td class="p-2.5 font-bold">${u.User_ID}</td>
                     <td class="p-2.5">${u.Role === "GUIDE" && can("view_guide_profiles") ? `<button onclick="openGuideProfileModal('${u.User_ID}')" class="text-left text-sky-700 font-bold hover:underline">${u.Name} 👁️</button>` : u.Name}</td>
-                    <td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold text-[10px]">${u.Role}</span></td>
+                    <td class="p-2.5"><div class="flex flex-wrap gap-1">${(u.roles && u.roles.length ? u.roles : [u.Role]).map((rl, i) => `<span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${i===0 ? 'bg-slate-100 text-slate-800' : 'bg-orange-100 text-[#D94E1F]'}">${i===0 ? rl : '+' + rl}</span>`).join("")}</div></td>
                     <td class="p-2.5">${u.Email || '-'}</td>
                     <td class="p-2.5 font-mono font-bold text-[#D94E1F]">${u.Password}</td>
                     <td class="p-2.5 text-slate-400">${u.Last_Login || '-'}</td>
-                    ${isSuper ? `<td class="p-2.5">${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 27 (Super Admin)</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/27)</button>`}</td>` : ''}
+                    ${isSuper ? `<td class="p-2.5"><div class="flex flex-wrap items-center gap-1.5"><button onclick="openUserRolesModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">🎭 Roles (${(u.roles && u.roles.length) || 1})</button>${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 27</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/27)</button>`}</div></td>` : ''}
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -3422,6 +3434,70 @@
       const r = await apiCall("deleteFaq", { requesterRole: currentUser.role, faqId });
       showToast(r.success ? r.message : r.error, !r.success);
       if (r.success) refreshData();
+    }
+
+
+    function renderRoleSwitcher() {
+      const wrap = document.getElementById("roleSwitcherWrap");
+      const sel = document.getElementById("roleSwitcherSelect");
+      if (!wrap || !sel || !currentUser) return;
+      const roles = (Array.isArray(currentUser.roles) && currentUser.roles.length) ? currentUser.roles : [currentUser.role];
+      if (roles.length <= 1) {
+        wrap.classList.add("hidden-el");
+        return;
+      }
+      sel.innerHTML = roles.map(r => `<option value="${r}" ${r === currentUser.role ? 'selected' : ''}>${r.replace("_", " ")}</option>`).join("");
+      wrap.classList.remove("hidden-el");
+    }
+
+    async function switchActiveRole(newRole) {
+      if (!currentUser || !newRole || newRole === currentUser.role) return;
+      currentUser.role = newRole;
+      localStorage.setItem("kmc_user", JSON.stringify(currentUser));
+      document.getElementById("topUserRole").textContent = newRole.replace("_", " ");
+      activeTab = "overview";
+      showToast(`Switched active profile to ${newRole.replace("_", " ")}...`);
+      await refreshData();
+    }
+
+    function openUserRolesModal(targetUserId) {
+      const u = cachedUsersList.find(x => String(x.User_ID) === String(targetUserId));
+      if (!u) return;
+      const curRoles = (u.roles && u.roles.length) ? u.roles : [u.Role];
+      const allRoleOpts = ["SUPER_ADMIN", "ADMIN", "COORDINATOR", "OBSERVER", "GUIDE", "CANDIDATE"];
+      openModal(`🎭 Assign Multiple Roles — ${u.Name} (${u.User_ID})`, `
+        <div class="space-y-4 text-xs">
+          <p class="text-slate-600">Select all roles this user should be able to switch between using the top header <b>🔄 Role</b> switcher (e.g. a Research Guide who is also a PhD Office Coordinator).</p>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1.5">1. Primary (Default Login) Role</label>
+            <select id="urPrimary" class="w-full px-3 py-2 border rounded-xl font-bold bg-[#FDFBF7]">
+              ${allRoleOpts.map(r => `<option value="${r}" ${r === u.Role ? 'selected' : ''}>${r.replace("_", " ")}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1.5">2. Additional Switchable Roles (Check 1 or more)</label>
+            <div class="grid grid-cols-2 gap-2">
+              ${allRoleOpts.map(r => `
+                <label class="flex items-center gap-2 p-2 rounded-xl border border-[#EFE8DF] bg-[#FDFBF7] cursor-pointer">
+                  <input type="checkbox" class="ur-extra w-4 h-4 accent-[#D94E1F]" value="${r}" ${curRoles.includes(r) && r !== u.Role ? 'checked' : ''} />
+                  <span class="font-bold text-slate-700">${r.replace("_", " ")}</span>
+                </label>
+              `).join("")}
+            </div>
+          </div>
+          <button onclick="saveUserRoles('${u.User_ID}')" class="w-full py-2.5 rounded-xl bg-[#0369A1] text-white font-bold text-sm">💾 Save User Roles</button>
+        </div>
+      `);
+    }
+
+    async function saveUserRoles(targetUserId) {
+      const primaryRole = document.getElementById("urPrimary").value;
+      const extraRoles = [...document.querySelectorAll(".ur-extra:checked")].map(el => el.value).filter(r => r !== primaryRole);
+      const r = await apiCall("updateUserRoles", {
+        requesterRole: currentUser.role, targetUserId, primaryRole, extraRoles
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); switchTab("users"); }
     }
 
     loadPublicBranding();
