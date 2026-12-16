@@ -710,6 +710,7 @@
           </div>
           <div class="flex flex-wrap gap-2">
             <button onclick="switchTab('slots')" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">📅 Open Master Schedule</button>
+            <button onclick="openPendingBookingsModal()" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">📞 Pending Bookings &amp; Empty Slots</button>
             <button onclick="switchTab('explorer')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white font-bold text-xs">🔍 Follow-Up Tracker</button>
             <button onclick="openQuickGuide()" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs border border-sky-200">📖 User Guidelines</button>
           </div>
@@ -891,6 +892,7 @@
               <p class="text-xs text-slate-500">Inspect Guide-wise, Topic-wise, or Candidate-wise interview matching and edit any record directly.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openPendingBookingsModal()" class="btn-pill bg-[#D94E1F]">📞 Pending Bookings &amp; Empty Slots (Print/PDF)</button>
               <button onclick="setExplorerMode('guide')" class="pill-tab border ${explorerMode==='guide'?'active border-[#D94E1F]':'border-slate-200'}">👨‍🏫 Guide-Wise</button>
               <button onclick="setExplorerMode('topic')" class="pill-tab border ${explorerMode==='topic'?'active border-[#D94E1F]':'border-slate-200'}">📑 Topic-Wise</button>
               <button onclick="setExplorerMode('candidate')" class="pill-tab border ${explorerMode==='candidate'?'active border-[#D94E1F]':'border-slate-200'}">🎓 Candidate-Wise</button>
@@ -3894,6 +3896,277 @@
       });
       showToast(r.success ? r.message : r.error, !r.success);
       if (r.success) { closeModal(); switchTab("users"); }
+    }
+
+
+    let pendingEligibleOnly = true;
+
+    function getPendingBookingData() {
+      const apps = (appData && appData.applications) || [];
+      const limits = (appData && appData.guideLimits) || [];
+      const guideProfs = (appData && appData.guideProfiles) || {};
+      const defaultLimit = Number((appData && appData.config && appData.config.DEFAULT_PREF_LIMIT) || 3);
+
+      const limitByEmp = {};
+      limits.forEach(g => {
+        limitByEmp[String(g.Employee_Code || "").trim()] = Number(g.Max_Pref_Order || defaultLimit);
+      });
+
+      const unbooked = apps.filter(a => {
+        if (String(a.Interview_Date || "").trim()) return false;
+        if (pendingEligibleOnly) {
+          const emp = String(a.Guide_Emp_Code || "").trim();
+          const maxAllowed = limitByEmp[emp] !== undefined ? limitByEmp[emp] : defaultLimit;
+          if (Number(a.Preference_Rank || 99) > maxAllowed) return false;
+        }
+        return true;
+      });
+
+      // Group by Guide (alphabetical ignoring Dr./Prof.)
+      const byGuide = {};
+      unbooked.forEach(a => {
+        const emp = String(a.Guide_Emp_Code || "").trim() || String(a.Guide_Name || "").trim();
+        const prof = guideProfs[emp] || {};
+        if (!byGuide[emp]) {
+          byGuide[emp] = {
+            emp,
+            name: a.Guide_Name || prof.name || emp,
+            dept: prof.department || "",
+            phone: prof.phone || "",
+            email: prof.email || "",
+            items: []
+          };
+        }
+        byGuide[emp].items.push(a);
+      });
+
+      const guidesList = Object.values(byGuide).sort((a, b) => stripNamePrefix(a.name).localeCompare(stripNamePrefix(b.name)));
+      guidesList.forEach(g => {
+        g.items.sort((a, b) => String(a.Proposal_ID || "").localeCompare(String(b.Proposal_ID || "")) || (Number(a.Preference_Rank || 99) - Number(b.Preference_Rank || 99)));
+      });
+
+      // Empty / Available slots sorted ascending by Date -> Time -> Room
+      const allSlots = (appData && appData.slots) || [];
+      const freeSlots = allSlots
+        .filter(s => String(s.Is_Booked).toUpperCase() !== "YES")
+        .map(s => ({
+          date: s.Date_IST || "",
+          start: cleanTimeDisplay(s.Start_Time),
+          end: cleanTimeDisplay(s.End_Time),
+          time: `${cleanTimeDisplay(s.Start_Time)} – ${cleanTimeDisplay(s.End_Time)}`,
+          room: s.Breakout_Room_Name || "Room",
+          member: s.Member_Name || ""
+        }))
+        .sort((a, b) => (dateTimeSortKey(a.date, a.start) + " " + a.room).localeCompare(dateTimeSortKey(b.date, b.start) + " " + b.room));
+
+      // Group empty slots by Date + Room for compact call-desk reference
+      const freeGrouped = {};
+      freeSlots.forEach(s => {
+        const k = `${s.date}|${s.room}`;
+        if (!freeGrouped[k]) freeGrouped[k] = { date: s.date, room: s.room, times: [] };
+        freeGrouped[k].times.push(s.start);
+      });
+      const freeSummary = Object.values(freeGrouped).sort((a, b) => (dateTimeSortKey(a.date, "") + " " + a.room).localeCompare(dateTimeSortKey(b.date, "") + " " + b.room));
+
+      return { unbooked, guidesList, freeSlots, freeSummary };
+    }
+
+    function openPendingBookingsModal() {
+      const modalCard = document.querySelector("#modalOverlay > div");
+      if (modalCard) { modalCard.classList.remove("max-w-lg"); modalCard.classList.add("max-w-5xl"); }
+      openModal("📞 Pending Slot Bookings & Available Slots (Call Sheet)", `<div id="pendingSheetWrap" class="space-y-4 text-xs"></div>`);
+      renderPendingBookingsBody();
+    }
+
+    function togglePendingEligibleOnly(val) {
+      pendingEligibleOnly = !!val;
+      renderPendingBookingsBody();
+    }
+
+    function renderPendingBookingsBody() {
+      const wrap = document.getElementById("pendingSheetWrap");
+      if (!wrap) return;
+      const { unbooked, guidesList, freeSlots, freeSummary } = getPendingBookingData();
+
+      wrap.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+          <div class="space-y-1">
+            <div class="font-extrabold text-sm text-slate-800">
+              <span class="text-[#D94E1F]">${guidesList.length} Guide(s)</span> • <b>${unbooked.length}</b> Unbooked Match(es) • <span class="text-emerald-700"><b>${freeSlots.length}</b> Empty Slot(s) Available</span>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 cursor-pointer">
+              <input type="checkbox" onchange="togglePendingEligibleOnly(this.checked)" ${pendingEligibleOnly ? 'checked' : ''} class="w-4 h-4 accent-[#D94E1F]" />
+              <span>Show only eligible preferences within each Guide's active limit (Recommended)</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="printPendingCallSheetPDF()" class="btn-pill bg-[#0369A1]">🖨️ Print / Save PDF</button>
+            <button type="button" onclick="downloadPendingCallSheetWord()" class="btn-pill bg-[#0F766E]">📄 Download Word (.doc)</button>
+          </div>
+        </div>
+
+        <div class="max-h-[58vh] overflow-y-auto space-y-5 pr-1">
+          <!-- Section 1: Unbooked Guides, Topics & Candidates -->
+          <div class="space-y-2">
+            <div class="font-extrabold text-xs text-[#D94E1F] uppercase tracking-wider">1. Guides, Topics &amp; Candidates Not Yet Booked (${unbooked.length})</div>
+            ${guidesList.length ? `
+              <div class="overflow-x-auto border border-[#EFE8DF] rounded-xl">
+                <table class="w-full text-xs text-left bg-white">
+                  <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b sticky top-0">
+                    <tr>
+                      <th class="p-2.5">Research Guide &amp; Contact</th>
+                      <th class="p-2.5">Proposal ID &amp; Topic</th>
+                      <th class="p-2.5">Candidate (App No)</th>
+                      <th class="p-2.5">Pref / Mode</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    ${guidesList.map(g => g.items.map((a, idx) => `
+                      <tr>
+                        <td class="p-2.5 align-top ${idx === 0 ? 'bg-orange-50/30' : ''}">
+                          ${idx === 0 ? `
+                            <div class="font-extrabold text-slate-900">${g.name} <span class="text-[10px] text-slate-400">(${g.emp})</span></div>
+                            ${g.dept ? `<div class="text-[10px] text-slate-500">${g.dept}</div>` : ''}
+                            <div class="mt-0.5 flex flex-wrap gap-2 text-[11px]">
+                              ${g.phone ? `<a href="tel:${g.phone}" class="text-sky-700 font-bold hover:underline">📞 ${g.phone}</a>` : '<span class="text-slate-400">📞 No phone</span>'}
+                              ${g.email ? `<span class="text-slate-500">${g.email}</span>` : ''}
+                            </div>
+                          ` : '<span class="text-slate-300">↳ same guide</span>'}
+                        </td>
+                        <td class="p-2.5 align-top"><b>${a.Proposal_ID}</b><div class="text-[10px] text-slate-600 max-w-xs">${a.Topic_Title || ''}</div></td>
+                        <td class="p-2.5 align-top"><b>${a.Candidate_Name}</b><div class="text-[10px] text-slate-400">${a.Application_Number}</div></td>
+                        <td class="p-2.5 align-top whitespace-nowrap"><span class="px-2 py-0.5 rounded-full bg-orange-100 text-[#D94E1F] font-bold">P${a.Preference_Rank}</span> <span class="text-[10px] text-slate-500">${a.Mode}</span></td>
+                      </tr>
+                    `).join("")).join("")}
+                  </tbody>
+                </table>
+              </div>
+            ` : `<div class="p-6 text-center text-emerald-700 font-bold border border-emerald-200 bg-emerald-50 rounded-xl">🎉 All eligible candidates have booked interview slots!</div>`}
+          </div>
+
+          <!-- Section 2: Empty / Available Slots (Ascending Date & Time) -->
+          <div class="space-y-2">
+            <div class="font-extrabold text-xs text-emerald-800 uppercase tracking-wider">2. Empty / Available Interview Slots (${freeSlots.length} Free — Ascending Date &amp; Time)</div>
+            ${freeSummary.length ? `
+              <div class="overflow-x-auto border border-emerald-200 rounded-xl">
+                <table class="w-full text-xs text-left bg-white">
+                  <thead class="bg-emerald-50/70 text-emerald-900 uppercase border-b">
+                    <tr><th class="p-2.5">Date (IST)</th><th class="p-2.5">Breakout Room</th><th class="p-2.5">Free Count</th><th class="p-2.5">Available Start Times (IST)</th></tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    ${freeSummary.map(fs => `
+                      <tr>
+                        <td class="p-2.5 font-bold whitespace-nowrap">${fs.date}</td>
+                        <td class="p-2.5 font-bold text-emerald-800 whitespace-nowrap">🚪 ${fs.room}</td>
+                        <td class="p-2.5 font-extrabold text-[#D94E1F]">${fs.times.length}</td>
+                        <td class="p-2.5 text-[11px] leading-relaxed">${fs.times.join(", ")}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            ` : `<div class="p-4 text-center text-red-600 font-bold border border-red-200 bg-red-50 rounded-xl">No empty slots remaining! Open extra slots in Teams Hub &amp; Slots.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function buildPendingCallSheetHtml() {
+      const { unbooked, guidesList, freeSlots, freeSummary } = getPendingBookingData();
+      const cfg = (appData && appData.config) || {};
+      const inst = cfg.INSTITUTION_NAME || "Kasturba Medical College, Manipal";
+      const batch = cfg.BATCH_NAME || "PhD MET 2026-27 Batch 2";
+      const lockDt = cfg.GUIDE_SLOT_LOCK_DATE || "20-12-2026";
+
+      return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Pending Slot Bookings & Empty Slots Call Sheet - ${batch}</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #1E293B; margin: 18px; font-size: 9.5pt; }
+    h1 { color: #D94E1F; font-size: 14pt; margin: 0 0 3px 0; }
+    h2 { color: #0F172A; font-size: 11pt; margin: 14px 0 6px 0; border-bottom: 2px solid #D94E1F; padding-bottom: 2px; }
+    .meta { background: #FDFBF7; border: 1px solid #E2D9CE; padding: 7px 10px; font-size: 8.5pt; margin: 6px 0 12px 0; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 8.5pt; }
+    th { background: #D94E1F; color: #FFFFFF; padding: 5px 7px; text-align: left; border: 1px solid #C84318; }
+    .th-green { background: #0F766E; border-color: #0D635C; }
+    td { padding: 5px 7px; border: 1px solid #D6CFC7; vertical-align: top; }
+    tr:nth-child(even) td { background: #FAF7F2; }
+    .chk { width: 18px; text-align: center; font-size: 11pt; }
+    @media print { body { margin: 8mm; } tr { page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <h1>${inst} — Pending Slot Bookings &amp; Empty Slots Call Sheet</h1>
+  <div class="meta">
+    <b>Batch:</b> ${batch} &nbsp;|&nbsp; <b>Slot Lock Deadline:</b> ${lockDt} IST &nbsp;|&nbsp;
+    <b>Pending Guides:</b> ${guidesList.length} &nbsp;|&nbsp; <b>Unbooked Matches:</b> ${unbooked.length} &nbsp;|&nbsp;
+    <b>Empty Slots Available:</b> ${freeSlots.length} &nbsp;|&nbsp; <b>Generated:</b> ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+  </div>
+
+  <h2>1. Guides, Topics &amp; Candidates Not Yet Booked (${unbooked.length})</h2>
+  <table>
+    <thead>
+      <tr>
+        <th class="chk">✓</th><th>Research Guide &amp; Contact</th><th>Proposal ID &amp; Topic</th><th>Candidate (App No)</th><th>Pref / Mode</th><th>Call Remarks</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${guidesList.length ? guidesList.map(g => g.items.map((a, idx) => `
+        <tr>
+          <td class="chk">☐</td>
+          <td>${idx === 0 ? `<b>${g.name}</b> (${g.emp})${g.dept ? `<br/><small>${g.dept}</small>` : ''}<br/><b>Ph:</b> ${g.phone || '—'}${g.email ? `<br/><small>${g.email}</small>` : ''}` : '<i>↳ same guide</i>'}</td>
+          <td><b>${a.Proposal_ID}</b><br/>${a.Topic_Title || ''}</td>
+          <td><b>${a.Candidate_Name}</b><br/>${a.Application_Number}</td>
+          <td><b>P${a.Preference_Rank}</b> (${a.Mode})</td>
+          <td style="width:90px;"></td>
+        </tr>
+      `).join("")).join("") : `<tr><td colspan="6" style="text-align:center;">All eligible candidates have been scheduled.</td></tr>`}
+    </tbody>
+  </table>
+
+  <h2>2. Empty / Available Interview Slots (${freeSlots.length} Free — Ascending Date &amp; Time)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th class="th-green">Date (IST)</th><th class="th-green">Breakout Room</th><th class="th-green">Free Slots</th><th class="th-green">Available Start Times (IST)</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${freeSummary.length ? freeSummary.map(fs => `
+        <tr>
+          <td><b>${fs.date}</b></td><td><b>${fs.room}</b></td><td><b>${fs.times.length}</b></td><td>${fs.times.join(", ")}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="4" style="text-align:center;">No empty slots available.</td></tr>`}
+    </tbody>
+  </table>
+</body>
+</html>`;
+    }
+
+    function printPendingCallSheetPDF() {
+      const w = window.open("", "_blank");
+      if (!w) { showToast("Please allow pop-ups to Print / Save PDF.", true); return; }
+      w.document.open();
+      w.document.write(buildPendingCallSheetHtml());
+      w.document.close();
+      w.focus();
+      setTimeout(() => w.print(), 350);
+    }
+
+    function downloadPendingCallSheetWord() {
+      const docHtml = buildPendingCallSheetHtml();
+      const blob = new Blob(["﻿", docHtml], { type: "application/msword" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "KMC_PhD_Pending_Bookings_Call_Sheet.doc";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Pending Bookings Call Sheet (.doc) downloaded!");
     }
 
     loadPublicBranding();
