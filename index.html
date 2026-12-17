@@ -539,7 +539,7 @@
       const el = document.getElementById("mainContent");
       if (activeTab === "overview") el.innerHTML = renderOverview();
       else if (activeTab === "explorer") el.innerHTML = renderMatchExplorer();
-      else if (activeTab === "slots") { el.innerHTML = renderSlotsAdmin(); if (can("generate_slots") || can("export_office_roster")) setTimeout(updateSlotPreview, 0); }
+      else if (activeTab === "slots") { el.innerHTML = renderSlotsAdmin(); if (currentUser && currentUser.role === "SUPER_ADMIN") setTimeout(updateSlotPreview, 0); }
       else if (activeTab === "guidePrefs") el.innerHTML = renderGuidePrefs();
       else if (activeTab === "allotments") el.innerHTML = renderAllotments();
       else if (activeTab === "users") renderUsersView(el);
@@ -747,10 +747,11 @@
               <div class="text-xs text-slate-600 mt-0.5"><b>${bookedApps.length}</b> Booked • <b>${pendingMarks}</b> Awaiting Marks • <b>${evalDone}</b> Evaluated • <b>${apps.length - bookedApps.length}</b> Not Scheduled</div>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="switchTab('slots')" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">📅 Open Master Schedule</button>
-              <button onclick="openPendingBookingsModal()" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">📞 Pending Bookings &amp; Empty Slots</button>
-              <button onclick="switchTab('explorer')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white font-bold text-xs">🔍 Follow-Up Tracker</button>
-              <button onclick="openQuickGuide()" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs border border-sky-200">📖 User Guidelines</button>
+              <button onclick="openRosterPreviewModal()" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white font-bold text-xs">📋 All Duties &amp; Roster (Print PDF)</button>
+              <button onclick="openDutySwapModal()" class="px-3 py-1.5 rounded-xl bg-[#7E22CE] text-white font-bold text-xs">🔄 Swap Duty Shift</button>
+              <button onclick="switchTab('slots')" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">📅 Master Schedule</button>
+              <button onclick="openPendingBookingsModal()" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">📞 Pending Bookings</button>
+              <button onclick="switchTab('explorer')" class="px-3 py-1.5 rounded-xl bg-slate-700 text-white font-bold text-xs">🔍 Follow-Up Tracker</button>
             </div>
           </div>
 
@@ -839,6 +840,12 @@
           </div>
           <div class="flex flex-wrap gap-2.5 max-w-2xl">${actionButtons}</div>
         </div>
+
+        <!-- Role-Specific Instructions & Pre-Interview Checklist (View / Download / Close) -->
+        ${renderInstructionsChecklistCard()}
+
+        <!-- Incoming Duty Swap Requests Alert (Office Roles) -->
+        ${renderIncomingSwapsAlert()}
 
         <!-- Live Deadlines & Countdowns -->
         ${renderDeadlinesSection()}
@@ -1313,7 +1320,7 @@
         </div>
 
       ` : "";
-      const step3Html = (can("generate_slots") || can("export_office_roster")) ? `
+      const step3Html = (currentUser && currentUser.role === "SUPER_ADMIN") ? `
         <!-- Step 3: Interactive Slot Simulator, Roster Builder & PDF/Word Export -->
         <div class="card-warm p-6 space-y-5 border-l-4 border-l-[#D94E1F]">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1428,12 +1435,28 @@
         </div>` : ''}
 
       ` : "";
+      const officeToolsBar = `
+        <div class="card-warm p-4 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-[#0369A1] bg-sky-50/30">
+          <div>
+            <div class="text-xs font-extrabold text-[#0369A1] uppercase tracking-wider">📋 Coordinator Duty Tools &amp; Printable Roster</div>
+            <div class="text-[11px] text-slate-600 mt-0.5">Toggle &amp; print Date / Time / Room / Guide / Topic / Candidate schedules as PDF, or request a peer-to-peer duty shift swap.</div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="openRosterPreviewModal()" class="btn-pill bg-[#0369A1]">📋 All Duties &amp; Roster (Filter / Print PDF)</button>
+            <button type="button" onclick="openDutySwapModal()" class="btn-pill bg-[#7E22CE]">🔄 Swap Duty Shift</button>
+          </div>
+        </div>
+      `;
       return `
+        ${renderIncomingSwapsAlert()}
+        ${officeToolsBar}
         ${step1Html}
         ${step2Html}
         ${step3Html}
-        <!-- Step 4: Master Day-Wise & Breakout-Room-Wise Schedule (Viewable by All Office Members) -->
+        <!-- Step 4: Master Day-Wise & Interview-Room-Wise Schedule (Viewable by All Office Members) -->
         ${renderMasterScheduleSection(slots, booked, rooms, officialLink)}
+        <!-- Step 5: Documented Duty Swaps Log & Pending Requests -->
+        ${renderDutySwapsLogSection()}
       `;
     }
 
@@ -3039,7 +3062,19 @@
 </html>`;
     }
 
-    let rosterFlt = { date: "ALL", member: "ALL", room: "ALL", guide: "ALL", candidate: "ALL", status: "ALL" };
+    let rosterFlt = { date: "ALL", member: "ALL", room: "ALL", guide: "ALL", candidate: "ALL", status: "ALL", search: "", viewMode: "flat" };
+
+    function getMyOfficeMemberRecord() {
+      const rooms = (appData && appData.memberRooms) || [];
+      const myEmail = String((currentUser && currentUser.email) || "").trim().toLowerCase();
+      const myName = String((currentUser && currentUser.name) || "").trim().toLowerCase();
+      const myId = String((currentUser && currentUser.userId) || "").trim().toUpperCase();
+      return rooms.find(r =>
+        (myEmail && String(r.Email || "").trim().toLowerCase() === myEmail) ||
+        (myId && String(r.Member_ID || "").trim().toUpperCase() === myId) ||
+        (myName && String(r.Member_Name || "").trim().toLowerCase() === myName)
+      ) || null;
+    }
 
     function getAllRosterRows() {
       const existingSlots = (appData && appData.slots) || [];
@@ -3050,6 +3085,7 @@
             date: s.Date_IST || "",
             time: `${cleanTimeDisplay(s.Start_Time)} – ${cleanTimeDisplay(s.End_Time)}`,
             sortTime: cleanTimeDisplay(s.Start_Time),
+            memberId: String(s.Member_ID || "").trim(),
             member: s.Member_Name || "",
             room: formatRoomLabel(s.Breakout_Room_Name || "Interview Room"),
             guide: isBk ? (s.Guide_Name || "-") : "-",
@@ -3057,37 +3093,57 @@
             candidate: isBk ? `${s.Candidate_Name || ""}${s.Application_Number ? ` (${s.Application_Number})` : ""}` : "-",
             candPhone: isBk ? (s.Candidate_Phone || "") : "",
             proposal: isBk ? (s.Proposal_ID || "-") : "-",
+            topic: isBk ? (s.Topic_Title || "-") : "-",
             status: isBk ? "Booked" : "Available"
           };
         }).sort((a, b) => (dateTimeSortKey(a.date, a.sortTime) + " " + a.room).localeCompare(dateTimeSortKey(b.date, b.sortTime) + " " + b.room));
       }
-      // Fallback to simulated roster if no slots saved in sheet yet
       const sim = computeRosterSimulation();
       const rows = [];
       sim.days.forEach(d => d.shiftBlocks.forEach(sb => sb.slots.forEach(tb => sb.assignments.forEach(a => {
         rows.push({
           date: d.date, time: `${tb.shortStart} – ${tb.shortEnd}`, sortTime: tb.shortStart,
-          member: a.member.Member_Name || "", room: a.room || "Room",
-          guide: "-", candidate: "-", proposal: "-", status: "Available"
+          memberId: a.member.Member_ID || "", member: a.member.Member_Name || "", room: formatRoomLabel(a.room || "Interview Room"),
+          guide: "-", guidePhone: "", candidate: "-", candPhone: "", proposal: "-", topic: "-", status: "Available"
         });
       }))));
       return rows.sort((a, b) => (dateTimeSortKey(a.date, a.sortTime) + " " + a.room).localeCompare(dateTimeSortKey(b.date, b.sortTime) + " " + b.room));
     }
 
     function getFilteredRosterRows() {
+      const q = String(rosterFlt.search || "").trim().toLowerCase();
+      const myMem = getMyOfficeMemberRecord();
+      const myName = String((currentUser && currentUser.name) || "").trim().toLowerCase();
       return getAllRosterRows().filter(r => {
+        if (rosterFlt.viewMode === "mine") {
+          const isMine = (myMem && r.memberId === String(myMem.Member_ID).trim()) || (myName && r.member.trim().toLowerCase() === myName);
+          if (!isMine) return false;
+        }
         if (rosterFlt.date !== "ALL" && r.date !== rosterFlt.date) return false;
         if (rosterFlt.member !== "ALL" && r.member !== rosterFlt.member) return false;
         if (rosterFlt.room !== "ALL" && r.room !== rosterFlt.room) return false;
         if (rosterFlt.guide !== "ALL" && r.guide !== rosterFlt.guide) return false;
         if (rosterFlt.candidate !== "ALL" && r.candidate !== rosterFlt.candidate) return false;
         if (rosterFlt.status !== "ALL" && r.status !== rosterFlt.status) return false;
+        if (q) {
+          const blob = `${r.date} ${r.time} ${r.member} ${r.room} ${r.guide} ${r.proposal} ${r.topic} ${r.candidate}`.toLowerCase();
+          if (!blob.includes(q)) return false;
+        }
         return true;
       });
     }
 
+    function setRosterViewMode(mode) {
+      rosterFlt.viewMode = mode;
+      ["flat", "grouped", "mine"].forEach(m => {
+        const b = document.getElementById("rfMode_" + m);
+        if (b) b.className = `px-3 py-1.5 rounded-lg text-xs font-bold border ${mode === m ? 'bg-[#D94E1F] text-white border-[#D94E1F]' : 'bg-white text-slate-700 border-slate-200 hover:bg-orange-50'}`;
+      });
+      updateRosterPreviewTable();
+    }
+
     function openRosterPreviewModal() {
-      rosterFlt = { date: "ALL", member: "ALL", room: "ALL", guide: "ALL", candidate: "ALL", status: "ALL" };
+      rosterFlt = { date: "ALL", member: "ALL", room: "ALL", guide: "ALL", candidate: "ALL", status: "ALL", search: "", viewMode: "flat" };
       const all = getAllRosterRows();
       const uniq = (arr) => [...new Set(arr.filter(v => v && v !== "-"))].sort();
       const dates = uniq(all.map(r => r.date)).sort((a, b) => dateTimeSortKey(a, "").localeCompare(dateTimeSortKey(b, "")));
@@ -3096,13 +3152,22 @@
       const guides = uniq(all.map(r => r.guide));
       const candidates = uniq(all.map(r => r.candidate));
 
-      // Expand modal container width for comfortable roster preview on desktop & mobile
       const modalCard = document.querySelector("#modalOverlay > div");
-      if (modalCard) { modalCard.classList.remove("max-w-lg"); modalCard.classList.add("max-w-5xl"); }
+      if (modalCard) { modalCard.classList.remove("max-w-lg"); modalCard.classList.add("max-w-6xl"); }
 
-      openModal("📋 Interview Roster Preview & Print / PDF", `
-        <div class="space-y-4 text-xs">
-          <!-- Filters Bar -->
+      openModal("📋 Master Duty & Interview Roster — Filter, Toggle & Print PDF", `
+        <div class="space-y-3.5 text-xs">
+          <!-- View Toggle + Topic/Keyword Search -->
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-[#FFF5EE] p-2.5 rounded-xl border border-[#F8D5C4]">
+            <div class="flex flex-wrap gap-1.5">
+              <button id="rfMode_flat" type="button" onclick="setRosterViewMode('flat')" class="px-3 py-1.5 rounded-lg text-xs font-bold border bg-[#D94E1F] text-white border-[#D94E1F]">📋 All Duties (Table)</button>
+              <button id="rfMode_grouped" type="button" onclick="setRosterViewMode('grouped')" class="px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-200 hover:bg-orange-50">🗓️ Grouped by Date &amp; Room</button>
+              <button id="rfMode_mine" type="button" onclick="setRosterViewMode('mine')" class="px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-200 hover:bg-orange-50">👤 My Duties Only</button>
+            </div>
+            <input id="rfSearch" type="text" oninput="updateRosterPreviewTable()" placeholder="Search Proposal ID, Topic, Guide, Candidate..." class="px-3 py-1.5 border rounded-lg bg-white text-xs w-full sm:w-64 font-semibold" />
+          </div>
+
+          <!-- Multi-Column Filters Bar -->
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 bg-[#FDFBF7] p-3 rounded-xl border border-[#EFE8DF]">
             <div>
               <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Date</label>
@@ -3153,13 +3218,13 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div id="rosterPreviewCount" class="font-extrabold text-slate-700"></div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="printRosterPDF(true)" class="btn-pill bg-[#0369A1]">🖨️ Print / Save Filtered PDF</button>
-              <button type="button" onclick="downloadFilteredRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Filtered Word (.doc)</button>
+              <button type="button" onclick="printRosterPDF(true)" class="btn-pill bg-[#0369A1]">🖨️ Print / Save PDF</button>
+              <button type="button" onclick="downloadFilteredRosterWord()" class="btn-pill bg-[#0F766E]">📄 Download Word (.doc)</button>
             </div>
           </div>
 
-          <!-- Live Preview Container (Mobile Cards + Desktop Table) -->
-          <div id="rosterPreviewBody" class="max-h-[55vh] overflow-y-auto"></div>
+          <!-- Live Preview Container -->
+          <div id="rosterPreviewBody" class="max-h-[52vh] overflow-y-auto"></div>
         </div>
       `);
       updateRosterPreviewTable();
@@ -3172,6 +3237,7 @@
       rosterFlt.guide = document.getElementById("rfGuide")?.value || "ALL";
       rosterFlt.candidate = document.getElementById("rfCand")?.value || "ALL";
       rosterFlt.status = document.getElementById("rfStatus")?.value || "ALL";
+      rosterFlt.search = document.getElementById("rfSearch")?.value || "";
 
       const rows = getFilteredRosterRows();
       const cntEl = document.getElementById("rosterPreviewCount");
@@ -3184,11 +3250,47 @@
         return;
       }
 
-      // Mobile-friendly stacked cards (< md) + clean separate-column table (>= md)
+      if (rosterFlt.viewMode === "grouped") {
+        const grp = {};
+        rows.forEach(r => {
+          const k = `${r.date}|${r.room}`;
+          if (!grp[k]) grp[k] = { date: r.date, room: r.room, items: [] };
+          grp[k].items.push(r);
+        });
+        body.innerHTML = `<div class="space-y-3">${Object.values(grp).map(g => {
+          const th = getRoomTheme(g.room);
+          return `
+            <div class="border border-[#EFE8DF] border-l-4 ${th.cardBorder} rounded-xl overflow-hidden">
+              <div class="${th.cardBg} px-3.5 py-2 border-b flex items-center justify-between gap-2">
+                <div class="font-extrabold text-slate-800">📅 ${g.date} — <span class="px-2 py-0.5 rounded border text-[11px] ${th.badge}">🚪 ${g.room}</span></div>
+                <span class="text-[11px] font-bold text-slate-600">${g.items.filter(x => x.status === 'Booked').length} Booked / ${g.items.length} Total</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left bg-white">
+                  <thead class="text-slate-400 uppercase border-b">
+                    <tr><th class="p-2">Time</th><th class="p-2">Coordinator</th><th class="p-2">Guide</th><th class="p-2">Proposal &amp; Topic</th><th class="p-2">Candidate</th><th class="p-2">Status</th></tr>
+                  </thead>
+                  <tbody class="divide-y">
+                    ${g.items.map(r => `<tr>
+                      <td class="p-2 font-bold text-[#D94E1F] whitespace-nowrap">${r.time}</td>
+                      <td class="p-2 font-semibold">${r.member}</td>
+                      <td class="p-2 font-semibold">${r.guide}${r.guidePhone ? `<div class="text-[10px]"><a href="tel:${r.guidePhone}" class="text-sky-700 font-bold">📞 ${r.guidePhone}</a></div>` : ''}</td>
+                      <td class="p-2 max-w-xs">${r.proposal !== '-' ? `<b>${r.proposal}</b><div class="text-[10px] text-slate-500 truncate" title="${r.topic}">${r.topic}</div>` : '-'}</td>
+                      <td class="p-2">${r.candidate}${r.candPhone ? `<div class="text-[10px]"><a href="tel:${r.candPhone}" class="text-sky-700 font-bold">📞 ${r.candPhone}</a></div>` : ''}</td>
+                      <td class="p-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Booked' ? 'bg-orange-100 text-[#D94E1F]' : 'bg-emerald-100 text-emerald-800'}">${r.status}</span></td>
+                    </tr>`).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>`;
+        }).join("")}</div>`;
+        return;
+      }
+
       const mobileCards = `
         <div class="md:hidden space-y-2.5">
           ${rows.map(r => `
-            <div class="p-3 rounded-xl border ${r.status === 'Booked' ? 'border-orange-200 bg-orange-50/30' : 'border-emerald-200 bg-emerald-50/30'} space-y-1">
+            <div class="p-3 rounded-xl border border-l-4 ${getRoomTheme(r.room).cardBorder} ${r.status === 'Booked' ? 'bg-orange-50/20' : 'bg-emerald-50/20'} space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-extrabold text-slate-900">📅 ${r.date} • ${r.time} IST</span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${r.status === 'Booked' ? 'bg-orange-100 text-[#D94E1F]' : 'bg-emerald-100 text-emerald-800'}">${r.status}</span>
@@ -3198,6 +3300,7 @@
                 <div><span class="text-slate-400">Member:</span> <b>${r.member}</b></div>
                 <div><span class="text-slate-400">Guide:</span> <b>${r.guide}</b>${r.guidePhone ? ` <a href="tel:${r.guidePhone}" class="text-sky-700 font-bold">📞 ${r.guidePhone}</a>` : ''}</div>
                 <div><span class="text-slate-400">Candidate:</span> <b>${r.candidate}</b>${r.candPhone ? ` <a href="tel:${r.candPhone}" class="text-sky-700 font-bold">📞 ${r.candPhone}</a>` : ''}</div>
+                ${r.proposal !== '-' ? `<div class="col-span-2"><span class="text-slate-400">Topic:</span> <b>${r.proposal}</b> — ${r.topic}</div>` : ''}
               </div>
             </div>
           `).join("")}
@@ -3210,9 +3313,10 @@
               <tr>
                 <th class="p-2.5">Date (IST)</th>
                 <th class="p-2.5">Time Slot</th>
-                <th class="p-2.5">Office Member</th>
                 <th class="p-2.5">Interview Room</th>
+                <th class="p-2.5">Coordinator</th>
                 <th class="p-2.5">Research Guide</th>
+                <th class="p-2.5">Proposal &amp; Topic</th>
                 <th class="p-2.5">Candidate</th>
                 <th class="p-2.5">Status</th>
               </tr>
@@ -3222,9 +3326,10 @@
                 <tr class="${r.status === 'Booked' ? 'bg-white' : 'bg-emerald-50/20'}">
                   <td class="p-2.5 font-bold whitespace-nowrap">${r.date}</td>
                   <td class="p-2.5 font-bold text-[#D94E1F] whitespace-nowrap">${r.time}</td>
+                  <td class="p-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded border text-[10px] font-extrabold ${getRoomTheme(r.room).badge}">${r.room}</span></td>
                   <td class="p-2.5 font-semibold">${r.member}</td>
-                  <td class="p-2.5">${r.room}</td>
                   <td class="p-2.5 font-semibold">${r.guide}${r.guidePhone ? `<div class="text-[10px]"><a href="tel:${r.guidePhone}" class="text-sky-700 font-bold hover:underline">📞 ${r.guidePhone}</a></div>` : ''}</td>
+                  <td class="p-2.5 max-w-[200px]">${r.proposal !== '-' ? `<b>${r.proposal}</b><div class="text-[10px] text-slate-500 truncate" title="${r.topic}">${r.topic}</div>` : '-'}</td>
                   <td class="p-2.5">${r.candidate}${r.candPhone ? `<div class="text-[10px]"><a href="tel:${r.candPhone}" class="text-sky-700 font-bold hover:underline">📞 ${r.candPhone}</a></div>` : ''}</td>
                   <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Booked' ? 'bg-orange-100 text-[#D94E1F]' : 'bg-emerald-100 text-emerald-800'}">${r.status}</span></td>
                 </tr>
@@ -3241,41 +3346,74 @@
       const cfg = (appData && appData.config) || {};
       const inst = cfg.INSTITUTION_NAME || "Kasturba Medical College, Manipal";
       const batch = cfg.BATCH_NAME || "PhD MET 2026-27 Batch 2";
-      const activeFilters = Object.entries(rosterFlt).filter(([k, v]) => v !== "ALL").map(([k, v]) => `${k.toUpperCase()}: ${v}`).join(" | ") || "All Slots";
+      const activeFilters = Object.entries(rosterFlt).filter(([k, v]) => v && v !== "ALL" && k !== "viewMode").map(([k, v]) => `${k.toUpperCase()}: ${v}`).join(" | ") || "All Slots";
+
+      let contentHtml = "";
+      if (rosterFlt.viewMode === "grouped") {
+        const grp = {};
+        rows.forEach(r => {
+          const k = `${r.date}|${r.room}`;
+          if (!grp[k]) grp[k] = { date: r.date, room: r.room, items: [] };
+          grp[k].items.push(r);
+        });
+        contentHtml = Object.values(grp).map(g => `
+          <h2>📅 ${g.date} — ${g.room} (${g.items.filter(x => x.status === 'Booked').length} Booked / ${g.items.length} Total)</h2>
+          <table>
+            <thead><tr><th>Time Slot</th><th>Coordinator</th><th>Research Guide</th><th>Proposal &amp; Topic</th><th>Candidate</th><th>Status</th></tr></thead>
+            <tbody>
+              ${g.items.map(r => `<tr>
+                <td><b>${r.time}</b></td><td>${r.member}</td>
+                <td>${r.guide}${r.guidePhone ? `<br/><small>Ph: ${r.guidePhone}</small>` : ''}</td>
+                <td>${r.proposal !== '-' ? `<b>${r.proposal}</b><br/><small>${r.topic}</small>` : '-'}</td>
+                <td>${r.candidate}${r.candPhone ? `<br/><small>Ph: ${r.candPhone}</small>` : ''}</td>
+                <td><b>${r.status}</b></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        `).join("");
+      } else {
+        contentHtml = `
+          <table>
+            <thead>
+              <tr>
+                <th>Date (IST)</th><th>Time Slot</th><th>Interview Room</th><th>Coordinator</th><th>Research Guide</th><th>Proposal &amp; Topic</th><th>Candidate</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `<tr>
+                <td><b>${r.date}</b></td><td><b>${r.time}</b></td><td><b>${r.room}</b></td><td>${r.member}</td>
+                <td>${r.guide}${r.guidePhone ? `<br/><small>Ph: ${r.guidePhone}</small>` : ''}</td>
+                <td>${r.proposal !== '-' ? `<b>${r.proposal}</b><br/><small>${r.topic}</small>` : '-'}</td>
+                <td>${r.candidate}${r.candPhone ? `<br/><small>Ph: ${r.candPhone}</small>` : ''}</td>
+                <td><b>${r.status}</b></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>`;
+      }
 
       return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8" />
-  <title>KMC Manipal PhD Interview Roster - ${batch}</title>
+  <title>KMC Manipal PhD Duty & Interview Roster - ${batch}</title>
   <style>
-    body { font-family: Arial, Helvetica, sans-serif; color: #1E293B; margin: 20px; font-size: 10pt; }
-    h1 { color: #D94E1F; font-size: 15pt; margin: 0 0 4px 0; }
-    .meta { background: #FDFBF7; border: 1px solid #E2D9CE; padding: 8px 12px; font-size: 9pt; margin: 8px 0 14px 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
-    th { background: #D94E1F; color: #FFFFFF; padding: 6px 7px; text-align: left; border: 1px solid #C84318; }
-    td { padding: 5px 7px; border: 1px solid #D6CFC7; vertical-align: top; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #1E293B; margin: 18px; font-size: 9.5pt; }
+    h1 { color: #D94E1F; font-size: 14pt; margin: 0 0 4px 0; }
+    h2 { color: #0F172A; font-size: 11pt; margin: 14px 0 6px 0; border-bottom: 2px solid #D94E1F; padding-bottom: 2px; }
+    .meta { background: #FDFBF7; border: 1px solid #E2D9CE; padding: 7px 10px; font-size: 8.5pt; margin: 6px 0 12px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 8pt; margin-bottom: 12px; }
+    th { background: #D94E1F; color: #FFFFFF; padding: 5px 6px; text-align: left; border: 1px solid #C84318; }
+    td { padding: 4px 6px; border: 1px solid #D6CFC7; vertical-align: top; }
     tr:nth-child(even) td { background: #FAF7F2; }
-    @media print { body { margin: 8mm; } tr { page-break-inside: avoid; } }
+    @media print { body { margin: 8mm; } tr { page-break-inside: avoid; } h2 { page-break-after: avoid; } }
   </style>
 </head>
 <body>
-  <h1>${inst} — PhD Interview Roster</h1>
+  <h1>${inst} — PhD Duty &amp; Interview Roster</h1>
   <div class="meta">
-    <b>Batch:</b> ${batch} &nbsp;|&nbsp; <b>Filters:</b> ${activeFilters} &nbsp;|&nbsp; <b>Total Rows:</b> ${rows.length} &nbsp;|&nbsp; <b>Generated:</b> ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+    <b>Batch:</b> ${batch} &nbsp;|&nbsp; <b>View:</b> ${rosterFlt.viewMode.toUpperCase()} &nbsp;|&nbsp; <b>Filters:</b> ${activeFilters} &nbsp;|&nbsp; <b>Total Rows:</b> ${rows.length} &nbsp;|&nbsp; <b>Generated:</b> ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
   </div>
-  <table>
-    <thead>
-      <tr>
-        <th>Date (IST)</th><th>Time Slot</th><th>Office Member</th><th>Interview Room</th><th>Research Guide</th><th>Candidate</th><th>Proposal ID</th><th>Status</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows.map(r => `<tr>
-        <td><b>${r.date}</b></td><td><b>${r.time}</b></td><td>${r.member}</td><td>${r.room}</td><td>${r.guide}${r.guidePhone ? `<br/><small>Ph: ${r.guidePhone}</small>` : ''}</td><td>${r.candidate}${r.candPhone ? `<br/><small>Ph: ${r.candPhone}</small>` : ''}</td><td>${r.proposal}</td><td><b>${r.status}</b></td>
-      </tr>`).join("")}
-    </tbody>
-  </table>
+  ${contentHtml}
 </body>
 </html>`;
     }
@@ -3479,7 +3617,7 @@
     }
 
     function openModal(title, html) { document.getElementById("modalTitle").textContent = title; document.getElementById("modalBody").innerHTML = html; document.getElementById("modalOverlay").classList.remove("hidden-el"); }
-    function closeModal() { document.getElementById("modalOverlay").classList.add("hidden-el"); const mc = document.querySelector("#modalOverlay > div"); if (mc) { mc.classList.remove("max-w-5xl"); mc.classList.add("max-w-lg"); } }
+    function closeModal() { document.getElementById("modalOverlay").classList.add("hidden-el"); const mc = document.querySelector("#modalOverlay > div"); if (mc) { mc.classList.remove("max-w-3xl", "max-w-5xl", "max-w-6xl"); mc.classList.add("max-w-lg"); } }
 
     async function syncMyPublications() {
       const scopusId = document.getElementById("profScopus").value.trim();
@@ -4438,7 +4576,478 @@
       showToast("Pending Bookings Call Sheet (.doc) downloaded!");
     }
 
-    loadPublicBranding();
+
+    // =========================================================================
+    // PEER-TO-PEER COORDINATOR DUTY SHIFT SWAP SYSTEM
+    // =========================================================================
+    function buildAllDutyShifts() {
+      const slots = (appData && appData.slots) || [];
+      const toMins = (t) => { const p = cleanTimeDisplay(t).split(":"); return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0); };
+      // Group by Date + Member_ID + Room, then split into contiguous shift blocks (gap > 35 mins = new shift)
+      const buckets = {};
+      slots.forEach(s => {
+        const d = s.Date_IST || "";
+        const mId = String(s.Member_ID || "").trim();
+        const rm = getRoomShortName(s.Breakout_Room_Name);
+        if (!d || !mId) return;
+        const k = `${d}|${mId}|${rm}`;
+        if (!buckets[k]) buckets[k] = [];
+        buckets[k].push(s);
+      });
+      const shifts = [];
+      Object.values(buckets).forEach(arr => {
+        arr.sort((a, b) => toMins(a.Start_Time) - toMins(b.Start_Time));
+        let cur = null;
+        arr.forEach(s => {
+          const stM = toMins(s.Start_Time);
+          const enM = toMins(s.End_Time);
+          if (!cur || (stM - cur.lastEndM) > 35) {
+            cur = {
+              date: s.Date_IST,
+              memberId: String(s.Member_ID || "").trim(),
+              memberName: String(s.Member_Name || "").trim(),
+              room: getRoomShortName(s.Breakout_Room_Name),
+              startStr: cleanTimeDisplay(s.Start_Time),
+              endStr: cleanTimeDisplay(s.End_Time),
+              lastEndM: enM,
+              slotIds: [String(s.Slot_ID).trim()],
+              bookedCnt: String(s.Is_Booked).toUpperCase() === "YES" ? 1 : 0,
+              totalCnt: 1
+            };
+            shifts.push(cur);
+          } else {
+            cur.endStr = cleanTimeDisplay(s.End_Time);
+            cur.lastEndM = enM;
+            cur.slotIds.push(String(s.Slot_ID).trim());
+            cur.totalCnt++;
+            if (String(s.Is_Booked).toUpperCase() === "YES") cur.bookedCnt++;
+          }
+        });
+      });
+      shifts.forEach(sh => {
+        sh.window = `${sh.startStr} – ${sh.endStr}`;
+        sh.key = `${sh.date}|${sh.memberId}|${sh.window}|${sh.room}`;
+      });
+      return shifts.sort((a, b) => (dateTimeSortKey(a.date, a.startStr) + " " + a.room).localeCompare(dateTimeSortKey(b.date, b.startStr) + " " + b.room));
+    }
+
+    function renderIncomingSwapsAlert() {
+      if (!currentUser || !["SUPER_ADMIN", "ADMIN", "COORDINATOR", "OBSERVER"].includes(currentUser.role)) return "";
+      const swaps = (appData && appData.dutySwaps) || [];
+      const myMem = getMyOfficeMemberRecord();
+      const myMemId = myMem ? String(myMem.Member_ID).trim() : "";
+      const incoming = swaps.filter(sw =>
+        String(sw.Status).toUpperCase() === "PENDING" &&
+        (String(sw.Target_User_ID).trim() === String(currentUser.userId).trim() || (myMemId && String(sw.Target_Member_ID).trim() === myMemId))
+      );
+      if (!incoming.length) return "";
+      return `
+        <div class="card-warm p-5 space-y-3 border-2 border-amber-400 bg-amber-50/70">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-extrabold text-amber-950">🔔 Incoming Duty Shift Swap Request(s) (${incoming.length})</div>
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold uppercase">Action Needed</span>
+          </div>
+          <div class="space-y-2.5">
+            ${incoming.map(sw => `
+              <div class="p-3.5 rounded-xl bg-white border border-amber-300 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                <div class="space-y-1">
+                  <div class="font-extrabold text-slate-900">🔄 <b>${sw.Requester_Name}</b> wants to swap shifts with you:</div>
+                  <div class="text-slate-700">• <b>You will take:</b> ${sw.Requester_Date} | <b>${sw.Requester_Shift_Window} IST</b> (${formatRoomLabel(sw.Requester_Room)})</div>
+                  <div class="text-slate-700">• <b>They will take:</b> ${sw.Target_Date} | <b>${sw.Target_Shift_Window} IST</b> (${formatRoomLabel(sw.Target_Room)})</div>
+                  ${sw.Reason ? `<div class="text-[11px] text-slate-500 italic">Note: "${sw.Reason}"</div>` : ''}
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="respondToSwap('${sw.Swap_ID}', 'ACCEPTED')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs">✅ Accept Swap</button>
+                  <button type="button" onclick="respondToSwap('${sw.Swap_ID}', 'DECLINED')" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs">✕ Decline</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    let cachedDutyShifts = [];
+    function openDutySwapModal() {
+      cachedDutyShifts = buildAllDutyShifts();
+      if (!cachedDutyShifts.length) { showToast("No duty shifts found in Master Schedule yet.", true); return; }
+      const myMem = getMyOfficeMemberRecord();
+      const myMemId = myMem ? String(myMem.Member_ID).trim() : "";
+      const isSuper = currentUser.role === "SUPER_ADMIN";
+
+      const myShifts = isSuper ? cachedDutyShifts : cachedDutyShifts.filter(s => s.memberId === myMemId);
+      if (!myShifts.length) {
+        showToast("No assigned shifts found under your email/name in Member_Rooms. Ask Super Admin to verify your email.", true);
+        return;
+      }
+
+      openModal("🔄 Request a Duty Shift Swap", `
+        <div class="space-y-4 text-xs">
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900">
+            <b>How it works:</b> Pick your shift below and select another coordinator's shift you'd like to swap with (e.g. to combine into a 3-hour stretch). Once they click <b>Accept Swap</b>, the Master Schedule updates automatically for everyone—without changing any Guide or Candidate's Interview Room!
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">1. ${isSuper ? 'Select First Shift (Requester)' : 'Select Your Shift to Give'}</label>
+            <select id="swpMyShift" onchange="refreshSwapTargetOptions()" class="w-full px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
+              ${myShifts.map((s, idx) => `<option value="${s.key}">${isSuper ? s.memberName + ' • ' : ''}📅 ${s.date} | ${s.window} IST | ${s.room} (${s.bookedCnt}/${s.totalCnt} booked)</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">2. Select Target Coordinator's Shift to Take</label>
+            <select id="swpTgtShift" class="w-full px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">3. Reason / Note (Optional)</label>
+            <input id="swpReason" type="text" placeholder="e.g. Prefer to complete 3-hour stretch on 21st morning" class="w-full px-3 py-2 border rounded-xl" />
+          </div>
+          <button type="button" onclick="submitDutySwapRequest()" class="w-full py-2.5 rounded-xl bg-[#7E22CE] hover:bg-[#6B21A8] text-white font-extrabold text-sm">📨 Send Duty Swap Request</button>
+        </div>
+      `);
+      refreshSwapTargetOptions();
+    }
+
+    function refreshSwapTargetOptions() {
+      const myKey = document.getElementById("swpMyShift")?.value || "";
+      const mySh = cachedDutyShifts.find(s => s.key === myKey);
+      const tgtSel = document.getElementById("swpTgtShift");
+      if (!tgtSel) return;
+      const others = cachedDutyShifts.filter(s => !mySh || s.memberId !== mySh.memberId);
+      tgtSel.innerHTML = others.map(s => `<option value="${s.key}">👤 ${s.memberName} • 📅 ${s.date} | ${s.window} IST | ${s.room} (${s.bookedCnt}/${s.totalCnt} booked)</option>`).join("");
+    }
+
+    async function submitDutySwapRequest() {
+      const myKey = document.getElementById("swpMyShift")?.value;
+      const tgtKey = document.getElementById("swpTgtShift")?.value;
+      const reqSh = cachedDutyShifts.find(s => s.key === myKey);
+      const tgtSh = cachedDutyShifts.find(s => s.key === tgtKey);
+      if (!reqSh || !tgtSh) { showToast("Please select both shifts.", true); return; }
+      showToast("Sending duty swap request...");
+      const r = await apiCall("requestDutySwap", {
+        requesterRole: currentUser.role,
+        reqMemberId: reqSh.memberId, reqDate: reqSh.date, reqWindow: reqSh.window, reqRoom: reqSh.room, reqSlotIds: reqSh.slotIds,
+        tgtMemberId: tgtSh.memberId, tgtDate: tgtSh.date, tgtWindow: tgtSh.window, tgtRoom: tgtSh.room, tgtSlotIds: tgtSh.slotIds,
+        reason: (document.getElementById("swpReason")?.value || "").trim()
+      });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
+    }
+
+    async function respondToSwap(swapId, decision) {
+      const verb = decision === "ACCEPTED" ? "ACCEPT this duty swap and update the Master Schedule immediately" : (decision === "DECLINED" ? "DECLINE this swap request" : "CANCEL your swap request");
+      if (!confirm(`Are you sure you want to ${verb}?`)) return;
+      showToast("Updating duty swap...");
+      const r = await apiCall("respondDutySwap", { requesterRole: currentUser.role, swapId, decision });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+    function renderDutySwapsLogSection() {
+      const swaps = ((appData && appData.dutySwaps) || []).slice().reverse();
+      const myMem = getMyOfficeMemberRecord();
+      const myMemId = myMem ? String(myMem.Member_ID).trim() : "";
+      const isSuper = currentUser && currentUser.role === "SUPER_ADMIN";
+
+      return `
+        <div class="card-warm p-6 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">5. Duty Shift Swap Requests &amp; Documented Swap Log (${swaps.length})</h3>
+              <p class="text-xs text-slate-500">Transparent record of all coordinator duty exchanges visible to all office members &amp; Super Admin.</p>
+            </div>
+            <button type="button" onclick="openDutySwapModal()" class="btn-pill bg-[#7E22CE]">🔄 Request New Swap</button>
+          </div>
+          ${swaps.length ? `
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
+                <tr>
+                  <th class="p-2.5">Requested (IST)</th>
+                  <th class="p-2.5">Coordinator A (Gives)</th>
+                  <th class="p-2.5">Coordinator B (Gives)</th>
+                  <th class="p-2.5">Reason</th>
+                  <th class="p-2.5">Status</th>
+                  <th class="p-2.5">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y">
+                ${swaps.map(sw => {
+                  const st = String(sw.Status || "PENDING").toUpperCase();
+                  const isTarget = String(sw.Target_User_ID).trim() === String(currentUser.userId).trim() || (myMemId && String(sw.Target_Member_ID).trim() === myMemId);
+                  const isReq = String(sw.Requester_User_ID).trim() === String(currentUser.userId).trim() || (myMemId && String(sw.Requester_Member_ID).trim() === myMemId);
+                  const badgeCls = st === "ACCEPTED" ? "bg-emerald-100 text-emerald-800" : (st === "PENDING" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600");
+                  return `<tr>
+                    <td class="p-2.5 whitespace-nowrap text-slate-500">${sw.Requested_At || '-'}${sw.Resolved_At ? `<div class="text-[10px] text-emerald-700">Done: ${sw.Resolved_At}</div>` : ''}</td>
+                    <td class="p-2.5"><b>${sw.Requester_Name}</b><div class="text-[10px] text-slate-600">${sw.Requester_Date} • ${sw.Requester_Shift_Window} • ${formatRoomLabel(sw.Requester_Room)}</div></td>
+                    <td class="p-2.5"><b>${sw.Target_Name}</b><div class="text-[10px] text-slate-600">${sw.Target_Date} • ${sw.Target_Shift_Window} • ${formatRoomLabel(sw.Target_Room)}</div></td>
+                    <td class="p-2.5 max-w-xs text-slate-600">${sw.Reason || '-'}</td>
+                    <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${badgeCls}">${st}</span></td>
+                    <td class="p-2.5 whitespace-nowrap">
+                      ${st === "PENDING" ? `
+                        <div class="flex gap-1.5">
+                          ${(isTarget || isSuper) ? `<button type="button" onclick="respondToSwap('${sw.Swap_ID}', 'ACCEPTED')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✅ Accept</button><button type="button" onclick="respondToSwap('${sw.Swap_ID}', 'DECLINED')" class="px-2 py-1 rounded-lg bg-red-600 text-white font-bold">✕</button>` : ''}
+                          ${(isReq || isSuper) ? `<button type="button" onclick="respondToSwap('${sw.Swap_ID}', 'CANCELLED')" class="px-2 py-1 rounded-lg bg-slate-500 text-white font-bold">Cancel</button>` : ''}
+                        </div>
+                      ` : '<span class="text-slate-400">—</span>'}
+                    </td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>` : `<div class="text-xs text-slate-400 py-3">No duty swap requests yet. Click <b>🔄 Request New Swap</b> to exchange a shift with another coordinator.</div>`}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ROLE-SPECIFIC OVERVIEW INSTRUCTIONS & CHECKLIST SHEET (VIEW / DOWNLOAD / CLOSE)
+    // =========================================================================
+    function getCustomChecklistsMap() {
+      try {
+        const raw = appData && appData.config && appData.config.CUSTOM_CHECKLISTS_JSON;
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === "object") ? parsed : {};
+      } catch (e) { return {}; }
+    }
+
+    function getChecklistMeta(sheetRole) {
+      if (sheetRole === "GUIDE") {
+        return { defaultTitle: "Research Guide — Instructions & Pre-Interview Checklist", badge: "RESEARCH GUIDE", accent: "border-l-[#D94E1F]" };
+      }
+      if (sheetRole === "CANDIDATE") {
+        return { defaultTitle: "PhD Candidate — Instructions & Pre-Interview Checklist", badge: isCandidatePartTime() ? "PART-TIME CANDIDATE" : "FULL-TIME CANDIDATE", accent: "border-l-[#0F766E]" };
+      }
+      return { defaultTitle: "PhD Office Coordinator — Instructions & Duty Checklist", badge: "COORDINATOR / OFFICE STAFF", accent: "border-l-[#0369A1]" };
+    }
+
+    function getChecklistSpec(sheetRole) {
+      const meta = getChecklistMeta(sheetRole);
+      const custom = getCustomChecklistsMap()[sheetRole];
+      const items = (custom && Array.isArray(custom.items)) ? custom.items.filter(s => String(s || "").trim()) : [];
+      return {
+        title: (custom && custom.title && String(custom.title).trim()) ? String(custom.title).trim() : meta.defaultTitle,
+        badge: meta.badge,
+        accent: meta.accent,
+        items
+      };
+    }
+
+    function openEditInstructionsModal(initialRole = "GUIDE") {
+      if (!can("configure_field_rules") && (!currentUser || currentUser.role !== "SUPER_ADMIN")) {
+        showToast("Only Super Admin can edit portal instructions.", true);
+        return;
+      }
+      const modalCard = document.querySelector("#modalOverlay > div");
+      if (modalCard) { modalCard.classList.remove("max-w-lg"); modalCard.classList.add("max-w-3xl"); }
+
+      openModal("✏️ Add / Edit Overview Instructions & Checklists (Live)", `
+        <div class="space-y-3.5 text-xs">
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900">
+            Select an audience below, type your instructions (<b>1 step per line</b>; basic HTML like <code>&lt;b&gt;bold&lt;/b&gt;</code> is supported), and click <b>Save Instructions Live</b>. Leave a sheet empty (or click <b>Clear / Hide</b>) to show nothing on Overview for that role.
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">1. Select Audience Sheet</label>
+              <select id="editChkRole" onchange="loadEditChecklistRole()" class="w-full px-3 py-2 border rounded-xl font-bold bg-[#FDFBF7]">
+                <option value="GUIDE" ${initialRole === 'GUIDE' ? 'selected' : ''}>👨‍🏫 Research Guides</option>
+                <option value="CANDIDATE" ${initialRole === 'CANDIDATE' ? 'selected' : ''}>🎓 PhD Candidates</option>
+                <option value="OFFICE" ${initialRole === 'OFFICE' ? 'selected' : ''}>📋 Coordinators / Office Staff</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">2. Card / Sheet Title</label>
+              <input id="editChkTitle" type="text" class="w-full px-3 py-2 border rounded-xl font-semibold bg-white" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">3. Checklist Items (One instruction per line)</label>
+            <textarea id="editChkLines" rows="10" class="w-full px-3 py-2.5 border rounded-xl font-mono text-xs leading-relaxed bg-white" placeholder="Type your instructions here (one per line)..."></textarea>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button type="button" onclick="clearChecklistForRole()" class="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">🗑️ Clear / Hide This Sheet</button>
+            <button type="button" onclick="saveEditedChecklist()" class="btn-pill bg-[#D94E1F]">💾 Save Instructions Live</button>
+          </div>
+        </div>
+      `);
+      loadEditChecklistRole();
+    }
+
+    function loadEditChecklistRole() {
+      const rKey = document.getElementById("editChkRole")?.value || "GUIDE";
+      const spec = getChecklistSpec(rKey);
+      const tEl = document.getElementById("editChkTitle");
+      const lEl = document.getElementById("editChkLines");
+      if (tEl) tEl.value = spec.title || "";
+      if (lEl) lEl.value = (spec.items || []).join("\n");
+    }
+
+    async function saveEditedChecklist() {
+      const rKey = document.getElementById("editChkRole")?.value || "GUIDE";
+      const title = (document.getElementById("editChkTitle")?.value || "").trim();
+      const lines = (document.getElementById("editChkLines")?.value || "")
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const map = getCustomChecklistsMap();
+      if (!lines.length) {
+        delete map[rKey];
+      } else {
+        map[rKey] = { title, items: lines };
+      }
+      showToast(lines.length ? "Saving live instructions..." : "Clearing instructions...");
+      const r = await apiCall("updateSystemConfig", {
+        requesterRole: currentUser.role,
+        updates: { CUSTOM_CHECKLISTS_JSON: JSON.stringify(map) }
+      });
+      showToast(r.success ? (lines.length ? `Saved ${rKey} instructions live!` : `Cleared ${rKey} instructions (now hidden).`) : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
+    }
+
+    async function clearChecklistForRole() {
+      const rKey = document.getElementById("editChkRole")?.value || "GUIDE";
+      if (!confirm(`Clear and hide the ${rKey} instructions card from Overview?`)) return;
+      const map = getCustomChecklistsMap();
+      delete map[rKey];
+      const r = await apiCall("updateSystemConfig", {
+        requesterRole: currentUser.role,
+        updates: { CUSTOM_CHECKLISTS_JSON: JSON.stringify(map) }
+      });
+      showToast(r.success ? `Cleared ${rKey} instructions (now hidden).` : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
+    }
+
+    function isChecklistDismissed() {
+      if (!currentUser) return false;
+      return localStorage.getItem(`kmc_chk_closed_${currentUser.userId}_${currentUser.role}`) === "1";
+    }
+
+    function toggleChecklistCard(closed) {
+      if (!currentUser) return;
+      localStorage.setItem(`kmc_chk_closed_${currentUser.userId}_${currentUser.role}`, closed ? "1" : "0");
+      renderActiveView();
+    }
+
+    function renderInstructionsChecklistCard() {
+      if (!currentUser) return "";
+      const roleKey = currentUser.role === "GUIDE" ? "GUIDE" : (currentUser.role === "CANDIDATE" ? "CANDIDATE" : "OFFICE");
+      const spec = getChecklistSpec(roleKey);
+      const isSuper = currentUser.role === "SUPER_ADMIN";
+      const hasItems = spec.items && spec.items.length > 0;
+
+      // Blank by default: hide completely for non-Super-Admin when no instructions are added
+      if (!hasItems) {
+        if (!isSuper) return "";
+        const customMap = getCustomChecklistsMap();
+        const savedRoles = ["GUIDE", "CANDIDATE", "OFFICE"].filter(k => customMap[k] && Array.isArray(customMap[k].items) && customMap[k].items.length);
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#EFE8DF] text-xs">
+            <span class="font-bold text-slate-600">📋 Overview Instructions &amp; Checklists ${savedRoles.length ? `(Active for: ${savedRoles.join(", ")})` : '(None added yet — hidden for users)'}</span>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="openEditInstructionsModal('GUIDE')" class="px-3 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">✏️ Add / Edit Instructions</button>
+              ${savedRoles.map(k => `<button type="button" onclick="printChecklistPDF('${k}')" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">🖨️ ${k}</button>`).join("")}
+            </div>
+          </div>`;
+      }
+
+      if (isChecklistDismissed()) {
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#EFE8DF] text-xs">
+            <span class="font-bold text-slate-600">📋 ${spec.title} (Hidden)</span>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="toggleChecklistCard(false)" class="px-3 py-1 rounded-lg bg-[#D94E1F] text-white font-bold">👁️ Show Instructions &amp; Checklist</button>
+              ${isSuper ? `<button type="button" onclick="openEditInstructionsModal('${roleKey}')" class="px-3 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">✏️ Edit Instructions</button>` : ''}
+              <button type="button" onclick="printChecklistPDF('${roleKey}')" class="px-3 py-1 rounded-lg bg-[#0369A1] text-white font-bold">🖨️ Print / PDF</button>
+              <button type="button" onclick="downloadChecklistWord('${roleKey}')" class="px-3 py-1 rounded-lg bg-[#0F766E] text-white font-bold">📄 Word</button>
+            </div>
+          </div>`;
+      }
+
+      const customMap = getCustomChecklistsMap();
+      return `
+        <div class="card-warm p-5 space-y-3 border-l-4 ${spec.accent} bg-[#FDFBF7]/60">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-extrabold uppercase">${spec.badge}</span>
+                <span class="text-sm font-extrabold text-slate-900">📋 ${spec.title}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Read carefully before interviews. You can download/print a copy or close this box anytime.</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              ${isSuper ? `<button type="button" onclick="openEditInstructionsModal('${roleKey}')" class="px-3 py-1.5 rounded-xl bg-[#5C3A21] text-white font-bold text-xs">✏️ Edit Instructions</button>` : ''}
+              <button type="button" onclick="printChecklistPDF('${roleKey}')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white font-bold text-xs">🖨️ Print / PDF</button>
+              <button type="button" onclick="downloadChecklistWord('${roleKey}')" class="px-3 py-1.5 rounded-xl bg-[#0F766E] text-white font-bold text-xs">📄 Download Word</button>
+              <button type="button" onclick="toggleChecklistCard(true)" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs" title="Hide this checklist">✕ Close</button>
+            </div>
+          </div>
+
+          <ol class="space-y-1.5 text-xs text-slate-700 list-decimal pl-5 leading-relaxed">
+            ${spec.items.map(it => `<li>${it}</li>`).join("")}
+          </ol>
+
+          ${isSuper ? `
+          <div class="pt-2.5 border-t border-[#EFE8DF] flex flex-wrap items-center gap-2 text-[11px]">
+            <span class="font-extrabold text-slate-500 uppercase">Super Admin Quick Downloads:</span>
+            ${["GUIDE", "CANDIDATE", "OFFICE"].filter(k => customMap[k] && Array.isArray(customMap[k].items) && customMap[k].items.length).map(k => `<button type="button" onclick="printChecklistPDF('${k}')" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-bold">🖨️ ${k} Sheet</button>`).join("")}
+          </div>` : ''}
+        </div>
+      `;
+    }
+
+    function buildChecklistDocHtml(sheetRole) {
+      const spec = getChecklistSpec(sheetRole);
+      const cfg = (appData && appData.config) || {};
+      const inst = cfg.INSTITUTION_NAME || "Kasturba Medical College, Manipal";
+      const batch = cfg.BATCH_NAME || "PhD MET 2026-27 Batch 2";
+      return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>${spec.title} - ${batch}</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #1E293B; margin: 28px; font-size: 10.5pt; line-height: 1.55; }
+    h1 { color: #D94E1F; font-size: 15pt; margin: 0 0 4px 0; }
+    .sub { color: #475569; font-size: 9.5pt; margin-bottom: 14px; border-bottom: 2px solid #D94E1F; padding-bottom: 8px; }
+    .item { display: flex; gap: 10px; padding: 8px 10px; border: 1px solid #E2D9CE; border-radius: 6px; margin-bottom: 8px; background: #FDFBF7; }
+    .box { font-size: 13pt; color: #D94E1F; font-weight: bold; }
+    .foot { margin-top: 20px; font-size: 8.5pt; color: #64748B; }
+    @media print { body { margin: 12mm; } }
+  </style>
+</head>
+<body>
+  <h1>${inst} — ${spec.title}</h1>
+  <div class="sub"><b>${batch}</b> &nbsp;|&nbsp; Audience: <b>${spec.badge}</b> &nbsp;|&nbsp; Portal: ${PORTAL_CONFIG.PORTAL_URL}</div>
+  ${spec.items.map((it, idx) => `<div class="item"><span class="box">☐</span><div><b>Step ${idx + 1}:</b> ${it}</div></div>`).join("")}
+  <div class="foot">Generated on ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST • PhD Admissions Office, ${inst}</div>
+</body>
+</html>`;
+    }
+
+    function printChecklistPDF(sheetRole) {
+      const w = window.open("", "_blank");
+      if (!w) { showToast("Please allow pop-ups to Print / Save PDF.", true); return; }
+      w.document.open();
+      w.document.write(buildChecklistDocHtml(sheetRole));
+      w.document.close();
+      w.focus();
+      setTimeout(() => w.print(), 350);
+    }
+
+    function downloadChecklistWord(sheetRole) {
+      const htmlDoc = buildChecklistDocHtml(sheetRole);
+      const blob = new Blob(["﻿", htmlDoc], { type: "application/msword" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `KMC_PhD_Instructions_Checklist_${sheetRole}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Instructions & Checklist (.doc) downloaded!");
+    }
+
+        loadPublicBranding();
 
     // Check if opened via Email Password Reset Link (?resetToken=...)
     const urlParams = new URLSearchParams(window.location.search);
