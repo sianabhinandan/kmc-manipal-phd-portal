@@ -243,7 +243,8 @@
         ["view_match_explorer", "View Match Explorer (Guide/Topic/Candidate)"],
         ["edit_match_records", "Edit Match Records (Slot/Status/Recording)"],
         ["view_candidate_profiles", "View Candidate Profiles & Uploaded Docs"],
-        ["verify_candidate_docs", "Verify / Flag Candidate Documents"]
+        ["verify_candidate_docs", "Verify / Flag Candidate Documents"],
+        ["delete_documents", "Delete Uploaded Documents"]
       ]},
       { group: "Teams Hub, Co-Organizers & Slots", items: [
         ["view_master_schedule", "View Master Booked Interviews Schedule"],
@@ -1004,7 +1005,7 @@
                     ${docs.length ? docs.map(d => `
                       <div class="py-2 flex items-center justify-between gap-2">
                         <div><b>${d.Doc_Type}</b><div class="text-[10px] text-slate-400">${d.File_Name} • ${d.Uploaded_At}</div></div>
-                        <a href="${d.Drive_File_URL}" target="_blank" class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold shrink-0">View ↗</a>
+                        <div class="flex items-center gap-1.5 shrink-0"><a href="${d.Drive_File_URL}" target="_blank" class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold">View ↗</a>${can("delete_documents") ? `<button type="button" onclick="deleteDocItem('${d.Doc_ID}', '${String(d.File_Name || d.Doc_Type || '').replace(/'/g, '')}')" class="px-2 py-1 rounded-lg bg-red-600 text-white font-bold" title="Delete document">🗑️</button>` : ''}</div>
                       </div>
                     `).join("") : `<div class="py-3 text-slate-400 text-center">No documents uploaded yet by the candidate.</div>`}
                   </div>
@@ -1907,7 +1908,7 @@
               <button onclick="uploadDoc()" class="btn-pill bg-[#D94E1F] justify-center">⬆️ Upload to Drive</button>
             </div>
             <div class="divide-y text-xs">
-              ${docs.map(d => `<div class="py-2 flex justify-between"><span><b>${d.Doc_Type}</b> — ${d.File_Name} (${d.Uploaded_At})</span><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View File</a></div>`).join("") || '<div class="text-slate-400 py-4">No documents uploaded yet.</div>'}
+              ${docs.map(d => `<div class="py-2 flex items-center justify-between gap-2"><span><b>${d.Doc_Type}</b> — ${d.File_Name} (${d.Uploaded_At})</span><div class="flex items-center gap-2 shrink-0"><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View File</a>${(can("delete_documents") && String((appData.candidate && appData.candidate.Docs_Verified) || "").toLowerCase() !== "verified") ? `<button type="button" onclick="deleteDocItem('${d.Doc_ID}', '${String(d.File_Name || d.Doc_Type || '').replace(/'/g, '')}')" class="px-2 py-1 rounded-lg bg-red-600 text-white font-bold text-[11px]">🗑️ Delete</button>` : ''}</div></div>`).join("") || '<div class="text-slate-400 py-4">No documents uploaded yet.</div>'}
             </div>
           </div>
         </div>
@@ -1924,6 +1925,14 @@
         if (res.success) refreshData();
       };
       reader.readAsDataURL(f);
+    }
+
+    async function deleteDocItem(docId, fileName) {
+      if (!confirm(`Delete uploaded document "${fileName || docId}"? This removes it from the portal and moves the file to Google Drive Trash.`)) return;
+      showToast("Deleting document...");
+      const r = await apiCall("deleteDocument", { requesterRole: currentUser.role, docId });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) { closeModal(); refreshData(); }
     }
 
     function renderGuidePrefs() {
@@ -1990,7 +1999,7 @@
                     <td class="p-2.5">${d.Doc_Type}</td>
                     <td class="p-2.5"><a href="${d.Drive_File_URL}" target="_blank" class="text-sky-700 font-bold underline">View</a></td>
                     <td class="p-2.5 flex gap-1.5">
-                      ${can("verify_candidate_docs") ? `<button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Verified')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓ Verify</button><button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Incomplete')" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold">! Incomplete</button>` : '<span class="text-slate-400">View Only</span>'}
+                      ${can("verify_candidate_docs") ? `<button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Verified')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓ Verify</button><button onclick="verifyDocs('${d.Application_Number}', '${d.Mode}', 'Incomplete')" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold">! Incomplete</button>` : ''}${can("delete_documents") ? `<button onclick="deleteDocItem('${d.Doc_ID}', '${String(d.File_Name || d.Doc_Type || '').replace(/'/g, '')}')" class="px-2.5 py-1 rounded-lg bg-red-600 text-white font-bold">🗑️ Delete</button>` : (!can("verify_candidate_docs") ? '<span class="text-slate-400">View Only</span>' : '')}
                     </td>
                   </tr>
                 `).join("") : `<tr><td colspan="5" class="p-5 text-center text-slate-400">No candidate documents uploaded yet.</td></tr>`}
@@ -2109,7 +2118,7 @@
                     <td class="p-2.5">${u.Email || '-'}</td>
                     <td class="p-2.5 font-mono font-bold text-[#D94E1F]">${u.Password}</td>
                     <td class="p-2.5 text-slate-400">${u.Last_Login || '-'}</td>
-                    ${isSuper ? `<td class="p-2.5"><div class="flex flex-wrap items-center gap-1.5"><button onclick="openUserRolesModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">🎭 Roles (${(u.roles && u.roles.length) || 1})</button>${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 27</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/27)</button>`}</div></td>` : ''}
+                    ${isSuper ? `<td class="p-2.5"><div class="flex flex-wrap items-center gap-1.5"><button onclick="openUserRolesModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">🎭 Roles (${(u.roles && u.roles.length) || 1})</button>${u.Role === 'SUPER_ADMIN' ? '<span class="text-emerald-700 font-bold">All 28</span>' : `<button onclick="openUserPowersModal('${u.User_ID}')" class="px-2.5 py-1 rounded-lg bg-[#5C3A21] text-white font-bold">🔑 Powers (${activeCnt}/28)</button>`}</div></td>` : ''}
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -3433,7 +3442,7 @@
 
     async function saveBulkRolePowers() {
       const targetRole = document.getElementById("bulkRoleSel").value;
-      if (!confirm(`Apply these exact 27 power settings to ALL "${targetRole}" users? (You can still adjust individual users afterwards.)`)) return;
+      if (!confirm(`Apply these exact 28 power settings to ALL "${targetRole}" users? (You can still adjust individual users afterwards.)`)) return;
       const updated = {};
       POWER_CATALOG.forEach(cat => cat.items.forEach(([key]) => {
         const el = document.getElementById("bpwr_" + key);
