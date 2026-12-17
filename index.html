@@ -695,6 +695,7 @@
                       ${joinUrl
                         ? `<a href="${joinUrl}" target="_blank" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-extrabold text-sm shadow-sm transition ${th.btn}">🎥 JOIN ${roomName.toUpperCase()} ↗</a>`
                         : `<span class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs">Meeting Link Pending</span>`}
+                      ${buildRoomCredsBadge(a.Assigned_Observer)}
                       ${role === 'GUIDE' ? `
                         <button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-3.5 py-2.5 rounded-xl bg-[#0F766E] text-white font-bold text-xs">👁️ Profile</button>
                         <button onclick="openEvalModal('${a.Map_ID}', '${a.Candidate_Name}', ${a.MET_Marks_35 || 0})" class="px-3.5 py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">📝 Marks</button>
@@ -739,7 +740,7 @@
         const url = resolveRoomLink(`Interview Room ${num}`);
         if (!url) return "";
         const th = getRoomTheme(`Interview Room ${num}`);
-        return `<a href="${url}" target="_blank" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-extrabold text-xs shadow-xs transition ${th.btn}">🎥 JOIN INTERVIEW ROOM ${num} ↗</a>`;
+        return `<div class="inline-flex flex-wrap items-center gap-1.5"><a href="${url}" target="_blank" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-extrabold text-xs shadow-xs transition ${th.btn}">🎥 JOIN INTERVIEW ROOM ${num} ↗</a>${buildRoomCredsBadge('Interview Room ' + num)}</div>`;
       }).filter(Boolean).join("");
 
       return `
@@ -780,6 +781,7 @@
                         </div>
                         <div class="text-xs font-bold text-slate-700 mt-1">🕒 ${sh.times[0]} – ${sh.times[sh.times.length - 1]} IST</div>
                         <div class="text-[11px] text-slate-500 mt-0.5"><b>${sh.bookedCnt}</b> Booked / ${sh.totalCnt} Slots</div>
+                        ${buildRoomCredsBadge(sh.room, true)}
                       </div>
                       <div class="flex items-center gap-2">
                         ${url ? `<a href="${url}" target="_blank" class="flex-1 text-center px-3 py-2 rounded-xl font-extrabold text-xs shadow-xs ${th.btn}">🎥 JOIN ${sh.room.toUpperCase()} ↗</a>` : `<span class="text-[11px] text-slate-400">Link Pending</span>`}
@@ -1211,6 +1213,7 @@
       const officialLink = cfg.OFFICIAL_TEAMS_LINK || "";
 
       const roomLinksCfg = getRoomLinksConfig();
+      const roomMetaCfg = getRoomMetaConfig();
       const step1Html = can("manage_teams_link") ? `
         <!-- Step 1: 3 Separate Permanent Interview Room Links (Recommended) + Single-Hub Fallback -->
         <div class="card-warm p-6 space-y-4 border-l-4 border-l-[#4F46E5]">
@@ -1226,18 +1229,22 @@
           </div>
 
           <div class="grid grid-cols-1 gap-2.5 text-xs">
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-blue-50/70 border border-blue-200">
-              <span class="px-3 py-1.5 rounded-lg bg-blue-700 text-white font-extrabold shrink-0 text-center sm:w-40">🚪 Interview Room 1</span>
-              <input id="roomLink_1" type="url" value="${roomLinksCfg['1'] || ''}" placeholder="Paste Teams Link for Interview Room 1..." class="flex-1 px-3 py-2 border rounded-xl bg-white font-semibold" />
-            </div>
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
-              <span class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-extrabold shrink-0 text-center sm:w-40">🚪 Interview Room 2</span>
-              <input id="roomLink_2" type="url" value="${roomLinksCfg['2'] || ''}" placeholder="Paste Teams Link for Interview Room 2..." class="flex-1 px-3 py-2 border rounded-xl bg-white font-semibold" />
-            </div>
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-orange-50/70 border border-orange-200">
-              <span class="px-3 py-1.5 rounded-lg bg-orange-600 text-white font-extrabold shrink-0 text-center sm:w-40">🚪 Interview Room 3</span>
-              <input id="roomLink_3" type="url" value="${roomLinksCfg['3'] || ''}" placeholder="Paste Teams Link for Interview Room 3..." class="flex-1 px-3 py-2 border rounded-xl bg-white font-semibold" />
-            </div>
+            ${[
+              ["1", "bg-blue-50/70 border-blue-200", "bg-blue-700"],
+              ["2", "bg-emerald-50/70 border-emerald-200", "bg-emerald-700"],
+              ["3", "bg-orange-50/70 border-orange-200", "bg-orange-600"]
+            ].map(([n, boxCls, pillCls]) => `
+              <div class="p-2.5 rounded-xl border ${boxCls} space-y-2">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <span class="px-3 py-1.5 rounded-lg ${pillCls} text-white font-extrabold shrink-0 text-center sm:w-40">🚪 Interview Room ${n}</span>
+                  <input id="roomLink_${n}" type="url" value="${roomLinksCfg[n] || ''}" placeholder="Paste Teams Link for Interview Room ${n}..." class="flex-1 px-3 py-2 border rounded-xl bg-white font-semibold" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:pl-42">
+                  <input id="roomMid_${n}" type="text" value="${(roomMetaCfg[n] && roomMetaCfg[n].meetingId) || ''}" placeholder="Meeting ID (Optional, e.g. 412 345 678 901)" class="px-3 py-1.5 border rounded-xl bg-white font-mono text-xs" />
+                  <input id="roomPass_${n}" type="text" value="${(roomMetaCfg[n] && roomMetaCfg[n].passcode) || ''}" placeholder="Passcode (Optional, e.g. Ab12Cd)" class="px-3 py-1.5 border rounded-xl bg-white font-mono text-xs" />
+                </div>
+              </div>
+            `).join("")}
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1511,6 +1518,7 @@
               <div class="flex items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">${g.items.length} Interview(s)</span>
                 ${resolveRoomLink(g.room) ? `<a href="${resolveRoomLink(g.room)}" target="_blank" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold shadow-xs ${getRoomTheme(g.room).btn}">🎥 JOIN ${getRoomShortName(g.room).toUpperCase()} ↗</a>` : ''}
+                ${buildRoomCredsBadge(g.room)}
               </div>
             </div>
             <div class="overflow-x-auto">
@@ -1680,6 +1688,33 @@
       } catch (e) { return {}; }
     }
 
+    function getRoomMetaConfig() {
+      try {
+        const raw = appData && appData.config && appData.config.ROOM_META_JSON;
+        const obj = raw ? JSON.parse(raw) : {};
+        return (obj && typeof obj === "object") ? obj : {};
+      } catch (e) { return {}; }
+    }
+
+    function getRoomCreds(roomLabel) {
+      const num = getRoomNum(roomLabel);
+      if (!num) return { meetingId: "", passcode: "" };
+      const m = getRoomMetaConfig()[num] || {};
+      return { meetingId: String(m.meetingId || "").trim(), passcode: String(m.passcode || "").trim() };
+    }
+
+    function buildRoomCredsBadge(roomLabel, compact = false) {
+      const c = getRoomCreds(roomLabel);
+      if (!c.meetingId && !c.passcode) return "";
+      const parts = [];
+      if (c.meetingId) parts.push(`<span>ID: <b class="font-mono select-all text-slate-900">${c.meetingId}</b></span>`);
+      if (c.passcode) parts.push(`<span>Passcode: <b class="font-mono select-all text-slate-900">${c.passcode}</b></span>`);
+      if (compact) {
+        return `<div class="text-[10px] text-slate-600 mt-1 flex flex-wrap gap-x-2 gap-y-0.5">${parts.join(" • ")}</div>`;
+      }
+      return `<div class="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] text-slate-600 shadow-2xs">${parts.join('<span class="text-slate-300">|</span>')}</div>`;
+    }
+
     function resolveRoomLink(roomLabel, rowLink = "") {
       const map = getRoomLinksConfig();
       const num = getRoomNum(roomLabel);
@@ -1734,8 +1769,13 @@
         "2": (document.getElementById("roomLink_2")?.value || "").trim(),
         "3": (document.getElementById("roomLink_3")?.value || "").trim()
       };
-      showToast("Saving Room 1, 2 & 3 links and syncing booked interviews...");
-      const r = await apiCall("saveRoomLinks", { requesterRole: currentUser.role, roomLinks });
+      const roomMeta = {
+        "1": { meetingId: (document.getElementById("roomMid_1")?.value || "").trim(), passcode: (document.getElementById("roomPass_1")?.value || "").trim() },
+        "2": { meetingId: (document.getElementById("roomMid_2")?.value || "").trim(), passcode: (document.getElementById("roomPass_2")?.value || "").trim() },
+        "3": { meetingId: (document.getElementById("roomMid_3")?.value || "").trim(), passcode: (document.getElementById("roomPass_3")?.value || "").trim() }
+      };
+      showToast("Saving Room 1, 2 & 3 links, Meeting IDs & Passcodes...");
+      const r = await apiCall("saveRoomLinks", { requesterRole: currentUser.role, roomLinks, roomMeta });
       showToast(r.success ? r.message : r.error, !r.success);
       if (r.success) refreshData();
     }
@@ -1910,6 +1950,7 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
                   ${joinUrl ? `<a href="${joinUrl}" target="_blank" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-extrabold text-sm shadow-sm transition ${th.btn}">🎥 JOIN ${roomName.toUpperCase()} ↗</a>` : `<span class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs">Link Pending</span>`}
+                  ${buildRoomCredsBadge(a.Assigned_Observer)}
                   <button onclick="openCandidateProfileModal('${a.Application_Number}')" class="btn-pill bg-[#0F766E]">👁️ Profile &amp; Docs</button>
                   <button onclick="openEvalModal('${a.Map_ID}', '${a.Candidate_Name}', ${a.MET_Marks_35 || 0})" class="btn-pill bg-[#D94E1F]">📝 Enter Marks</button>
                 </div>
@@ -2028,8 +2069,9 @@
                   <div class="text-xs text-slate-600">Research Guide: <b>${a.Guide_Name}</b> • Status: <b>${a.Shortlist_Status}</b></div>
                   ${!a.Interview_Date ? '<div class="text-xs text-slate-400">Interview slot not booked yet.</div>' : ''}
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
                   ${joinUrl ? `<a href="${joinUrl}" target="_blank" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-extrabold text-sm shadow-sm transition ${th.btn}">🎥 JOIN ${roomName.toUpperCase()} ↗</a>` : ''}
+                  ${a.Interview_Date ? buildRoomCredsBadge(a.Assigned_Observer) : ''}
                 </div>
               </div>`;
             }).join("")}
