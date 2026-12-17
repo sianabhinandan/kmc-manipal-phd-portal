@@ -660,47 +660,55 @@
 
       if (role === "GUIDE" || role === "CANDIDATE") {
         return `
-          <div class="card-warm p-5 space-y-3 border-l-4 border-l-[#4F46E5]">
+          <div class="card-warm p-5 space-y-4 border-l-4 border-l-[#4F46E5]">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div class="text-xs font-extrabold text-[#4F46E5] uppercase tracking-wider">📅 ${role === 'GUIDE' ? 'My Scheduled Interviews (Candidate-Wise)' : 'My Interview Schedule'} (${bookedApps.length})</div>
-                <div class="text-[11px] text-slate-500">Important: Rename your Microsoft Teams display name to your <b>Original Full Name</b> before joining so PhD Office can move you into your Breakout Room.</div>
+                <div class="text-sm font-extrabold text-[#1E293B] uppercase tracking-wider">📅 ${role === 'GUIDE' ? 'My Scheduled Interviews' : 'My Interview Schedule'} (${bookedApps.length})</div>
+                <div class="text-xs text-slate-600 mt-0.5">Click the big color-coded <b>JOIN INTERVIEW ROOM</b> button for each scheduled slot. Rename your Teams display name to your <b>Original Full Name</b> before joining.</div>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button onclick="openQuickGuide()" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs border border-sky-200">📖 User Guidelines</button>
-                ${hubLink ? `<a href="${hubLink}" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">🎥 Join Official Teams Hub</a>` : ''}
               </div>
             </div>
-            ${role === 'CANDIDATE' ? `<div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-900"><b>📩 Note on Interview Results:</b> Selection results will <b>not</b> be displayed on this portal. Selected candidates will be informed directly via an <b>official email from the PhD Office, KMC Manipal</b>.</div>` : ''}
+            ${role === 'CANDIDATE' ? `<div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900"><b>📩 Note on Interview Results:</b> Selection results will <b>not</b> be displayed on this portal. Selected candidates will be informed directly via an <b>official email from the PhD Office, KMC Manipal</b>.</div>` : ''}
             ${bookedApps.length ? `
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs text-left">
-                <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
-                  <tr>
-                    <th class="p-2">Date (IST)</th><th class="p-2">Time Slot</th><th class="p-2">Breakout Room</th>
-                    <th class="p-2">${role === 'GUIDE' ? 'Candidate' : 'Research Guide'}</th>
-                    <th class="p-2">Proposal &amp; Topic</th><th class="p-2">Meeting Link</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y">
-                  ${bookedApps.map(a => `
-                    <tr>
-                      <td class="p-2 font-bold">${a.Interview_Date}</td>
-                      <td class="p-2 font-bold text-[#D94E1F]">${a.Interview_Time} IST</td>
-                      <td class="p-2 font-semibold text-emerald-700">🚪 ${a.Assigned_Observer || 'Breakout Room'}</td>
-                      <td class="p-2 font-bold">${role === 'GUIDE' ? `${a.Candidate_Name} <span class="text-[10px] text-slate-400">(${a.Application_Number})</span>` : a.Guide_Name}</td>
-                      <td class="p-2"><b>${a.Proposal_ID}</b><div class="text-[10px] text-slate-500 max-w-xs truncate">${a.Topic_Title || ''}</div></td>
-                      <td class="p-2">${(a.Teams_Meeting_Link || hubLink) ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#4F46E5] text-white font-bold">Join Hub ↗</a>` : '<span class="text-slate-400">Pending</span>'}</td>
-                    </tr>
-                  `).join("")}
-                </tbody>
-              </table>
+            <div class="space-y-3">
+              ${bookedApps.map((a, idx) => {
+                const roomName = getRoomShortName(a.Assigned_Observer);
+                const th = getRoomTheme(a.Assigned_Observer);
+                const joinUrl = resolveRoomLink(a.Assigned_Observer, a.Teams_Meeting_Link);
+                const transBadge = role === "GUIDE" ? buildRoomTransitionBadge(idx > 0 ? bookedApps[idx - 1] : null, a) : "";
+                return `
+                  <div class="p-4 rounded-2xl border border-[#EFE8DF] border-l-4 ${th.cardBorder} ${th.cardBg} flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-extrabold text-xs text-slate-900">📅 ${a.Interview_Date} &nbsp;•&nbsp; 🕒 ${a.Interview_Time} IST</span>
+                        <span class="px-2.5 py-1 rounded-lg border text-xs font-extrabold uppercase ${th.badge}">🚪 ${roomName}</span>
+                      </div>
+                      <div class="text-base font-extrabold text-slate-900 pt-0.5">
+                        ${role === 'GUIDE' ? `${a.Candidate_Name} <span class="text-xs font-semibold text-slate-500">(${a.Application_Number} • ${a.Mode})</span>` : `Guide: ${a.Guide_Name}`}
+                      </div>
+                      <div class="text-xs text-slate-700"><b>${a.Proposal_ID}</b> — ${a.Topic_Title || ''}</div>
+                      ${transBadge}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                      ${joinUrl
+                        ? `<a href="${joinUrl}" target="_blank" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-extrabold text-sm shadow-sm transition ${th.btn}">🎥 JOIN ${roomName.toUpperCase()} ↗</a>`
+                        : `<span class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs">Meeting Link Pending</span>`}
+                      ${role === 'GUIDE' ? `
+                        <button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-3.5 py-2.5 rounded-xl bg-[#0F766E] text-white font-bold text-xs">👁️ Profile</button>
+                        <button onclick="openEvalModal('${a.Map_ID}', '${a.Candidate_Name}', ${a.MET_Marks_35 || 0})" class="px-3.5 py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">📝 Marks</button>
+                      ` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join("")}
             </div>` : `<div class="text-xs text-slate-400 py-2">No interviews scheduled yet. ${role === 'GUIDE' ? 'Open <b>View Applications & Book Slots</b> to book interview slots.' : 'Your Guide will schedule your interview slot shortly.'}</div>`}
           </div>
         `;
       }
 
-      // Office roles summary strip
+            // Office roles summary strip
       const evalDone = apps.filter(a => a.Guide_Decision && a.Guide_Decision !== "NOT INTERVIEWED").length;
       const pendingMarks = bookedApps.filter(a => !a.Guide_Decision || a.Guide_Decision === "NOT INTERVIEWED").length;
       return `
@@ -938,7 +946,7 @@
                           <td class="p-2.5 font-bold text-[#D94E1F]">P${a.Preference_Rank}</td>
                           <td class="p-2.5"><b>${a.Candidate_Name}</b><div class="text-[10px] text-slate-400">${a.Application_Number} • ${a.Mode}</div></td>
                           <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name}</td>
-                          <td class="p-2.5">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time} • ${a.Assigned_Observer}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
+                          <td class="p-2.5">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time} • ${formatRoomLabel(a.Assigned_Observer)}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
                           <td class="p-2.5"><b>${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `<div class="text-[10px] text-emerald-700 font-bold">${a.Total_Marks_100}/100</div>` : ''}</td>
                           <td class="p-2.5 flex gap-1.5">${can("view_candidate_profiles") ? `<button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>` : ''}${can("edit_match_records") ? `<button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button>` : ''}</td>
                         </tr>
@@ -1136,19 +1144,48 @@
       const datesVal = cfg.INTERVIEW_DATES || "21-12-2026,22-12-2026,23-12-2026";
       const officialLink = cfg.OFFICIAL_TEAMS_LINK || "";
 
+      const roomLinksCfg = getRoomLinksConfig();
       const step1Html = can("manage_teams_link") ? `
-        <!-- Step 1: Single Official Teams Hub Link -->
-        <div class="card-warm p-6 space-y-3 border-l-4 border-l-[#4F46E5]">
+        <!-- Step 1: 3 Separate Permanent Interview Room Links (Recommended) + Single-Hub Fallback -->
+        <div class="card-warm p-6 space-y-4 border-l-4 border-l-[#4F46E5]">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-              <h3 class="text-lg font-extrabold text-slate-800">1. Single Official Microsoft Teams Hub Link</h3>
-              <p class="text-xs text-slate-500">Create <b>1 Teams Meeting</b> from your official Outlook account, add your Co-Organizers, enable Breakout Rooms, and paste that 1 link here.</p>
+              <h3 class="text-lg font-extrabold text-slate-800">1. Microsoft Teams Interview Room Links (Rooms 1, 2 &amp; 3)</h3>
+              <p class="text-xs text-slate-500">Create <b>3 normal Teams meetings</b> (no Breakout Rooms needed) and paste each room's link below. Saving automatically assigns the exact room link to every booked interview and shows big color-coded <b>JOIN INTERVIEW ROOM</b> buttons to Guides, Candidates, and Office Staff.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <button type="button" onclick="renameRoomsInSheetNow('Interview Room')" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs" title="Rename Breakout Room 1/2/3 to Interview Room 1/2/3 inside Google Sheets">🏷️ Rename Sheet → Interview Room</button>
+              <button type="button" onclick="renameRoomsInSheetNow('Breakout Room')" class="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs" title="Revert Google Sheet labels back to Breakout Room 1/2/3">↩️ Revert → Breakout Room</button>
             </div>
           </div>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input id="officialTeamsInput" type="url" value="${officialLink}" placeholder="https://teams.microsoft.com/l/meetup-join/..." class="flex-1 px-3 py-2.5 border rounded-xl text-xs font-semibold" />
-            <button onclick="saveOfficialLink()" class="btn-pill bg-[#4F46E5] justify-center">💾 Save Official Hub Link</button>
+
+          <div class="grid grid-cols-1 gap-2.5 text-xs">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-blue-50/70 border border-blue-200">
+              <span class="px-3 py-1.5 rounded-lg bg-blue-700 text-white font-extrabold shrink-0 text-center sm:w-40">🚪 Interview Room 1</span>
+              <input id="roomLink_1" type="url" value="${roomLinksCfg['1'] || ''}" placeholder="Paste Teams Link for Interview Room 1..." class="flex-1 px-3 py-2 border rounded-xl bg-white font-semibold" />
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <span class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-extrabold shrink-0 text-center sm:w-40">🚪 Interview Room 2</span>
+              <input id="roomLink_2" type="url" value="${roomLinksCfg['2'] || ''}" placeholder="Paste Teams Link for Interview Room 2..." class="flex-1 px-3 py-2 border rounded-xl bg-white font-semibold" />
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-orange-50/70 border border-orange-200">
+              <span class="px-3 py-1.5 rounded-lg bg-orange-600 text-white font-extrabold shrink-0 text-center sm:w-40">🚪 Interview Room 3</span>
+              <input id="roomLink_3" type="url" value="${roomLinksCfg['3'] || ''}" placeholder="Paste Teams Link for Interview Room 3..." class="flex-1 px-3 py-2 border rounded-xl bg-white font-semibold" />
+            </div>
           </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-500">Tip: To clear a room link, empty its box and click Save. All existing booked rows in <b>Applications_Map</b> update automatically.</span>
+            <button onclick="saveRoomLinksNow()" class="btn-pill bg-[#4F46E5] justify-center">💾 Save All 3 Room Links &amp; Sync</button>
+          </div>
+
+          <details class="pt-2 border-t border-[#EFE8DF] text-xs">
+            <summary class="cursor-pointer font-bold text-slate-500 hover:text-slate-800">⚙️ Optional Fallback: Use 1 Single Teams Hub Link (Breakout Rooms Mode)</summary>
+            <div class="mt-2.5 flex flex-col sm:flex-row gap-2">
+              <input id="officialTeamsInput" type="url" value="${officialLink}" placeholder="https://teams.microsoft.com/l/meetup-join/..." class="flex-1 px-3 py-2 border rounded-xl text-xs font-semibold" />
+              <button onclick="saveOfficialLink()" class="btn-pill bg-slate-700 justify-center">💾 Save Single Hub Link</button>
+            </div>
+          </details>
         </div>
 
       ` : "";
@@ -1379,7 +1416,7 @@
         bodyHtml = gFreeArr.length ? `<div class="space-y-4">${gFreeArr.map(g => `
           <div class="border border-emerald-200 rounded-xl overflow-hidden">
             <div class="bg-emerald-50/70 px-4 py-2.5 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
-              <div class="font-extrabold text-sm text-emerald-950">📅 ${g.date} — <span class="text-emerald-700">🚪 ${g.room}</span></div>
+              <div class="font-extrabold text-sm text-emerald-950">📅 ${g.date} — <span class="text-emerald-700">🚪 ${formatRoomLabel(g.room)}</span></div>
               <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">🟢 ${g.items.length} Available Slot(s)</span>
             </div>
             <div class="p-3 bg-white grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
@@ -1404,10 +1441,10 @@
         bodyHtml = gArr.length ? `<div class="space-y-4">${gArr.map(g => `
           <div class="border border-[#EFE8DF] rounded-xl overflow-hidden">
             <div class="bg-[#FDFBF7] px-4 py-2.5 border-b border-[#EFE8DF] flex flex-wrap items-center justify-between gap-2">
-              <div class="font-extrabold text-sm text-slate-800">📅 ${g.date} — <span class="text-[#D94E1F]">${g.room}</span></div>
+              <div class="font-extrabold text-sm text-slate-800">📅 ${g.date} — <span class="text-[#D94E1F]">🚪 ${formatRoomLabel(g.room)}</span></div>
               <div class="flex items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">${g.items.length} Interview(s)</span>
-                ${officialLink ? `<a href="${officialLink}" target="_blank" class="px-3 py-1 rounded-lg bg-[#4F46E5] text-white text-xs font-bold">🎥 Join Official Teams Hub</a>` : ''}
+                ${resolveRoomLink(g.room) ? `<a href="${resolveRoomLink(g.room)}" target="_blank" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold shadow-xs ${getRoomTheme(g.room).btn}">🎥 JOIN ${getRoomShortName(g.room).toUpperCase()} ↗</a>` : ''}
               </div>
             </div>
             <div class="overflow-x-auto">
@@ -1438,12 +1475,12 @@
                   <tr>
                     <td class="p-2.5 font-bold">${b.Date_IST}</td>
                     <td class="p-2.5">${b.Start_Time} - ${b.End_Time}</td>
-                    <td class="p-2.5 font-semibold text-[#D94E1F]">${b.Member_Name} (${b.Breakout_Room_Name || 'Room'})</td>
+                    <td class="p-2.5 font-semibold text-[#D94E1F]">${b.Member_Name} (${formatRoomLabel(b.Breakout_Room_Name || 'Interview Room')})</td>
                     <td class="p-2.5"><b>${b.Candidate_Name}</b> (${b.Application_Number})${b.Candidate_Phone ? `<div class="text-[11px] mt-0.5"><a href="tel:${b.Candidate_Phone}" class="text-sky-700 font-bold hover:underline">📞 ${b.Candidate_Phone}</a></div>` : '<div class="text-[10px] text-slate-400">📞 Not updated</div>'}</td>
                     <td class="p-2.5"><b>${b.Proposal_ID}</b> • ${b.Guide_Name}${b.Guide_Phone ? ` <a href="tel:${b.Guide_Phone}" class="ml-1 text-sky-700 font-bold hover:underline">📞 ${b.Guide_Phone}</a>` : ' <span class="text-[10px] text-slate-400">(No phone)</span>'}${b.Topic_Title ? `<div class="text-[10px] text-slate-500 max-w-xs truncate" title="${b.Topic_Title}">${b.Topic_Title}</div>` : ""}</td>
                     <td class="p-2.5 flex items-center gap-2">
                       <button onclick="openCandidateProfileModal('${b.Application_Number}')" class="px-2 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>
-                      ${officialLink ? `<a href="${officialLink}" target="_blank" class="text-[#4F46E5] font-bold underline">Join Hub</a>` : ''}
+                      ${resolveRoomLink(b.Breakout_Room_Name) ? `<a href="${resolveRoomLink(b.Breakout_Room_Name)}" target="_blank" class="px-2.5 py-1 rounded-lg font-extrabold text-[11px] ${getRoomTheme(b.Breakout_Room_Name).btn}">🎥 Join ${getRoomShortName(b.Breakout_Room_Name).replace('Interview ', '')}</a>` : ''}
                     </td>
                   </tr>
                 `).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">${schedViewMode === 'mine' ? 'No interviews currently allotted to your name/email. (Ensure your email matches your row in Member_Rooms.)' : 'No interview slots booked yet.'}</td></tr>`}
@@ -1474,7 +1511,7 @@
             </select>
             <select onchange="setSchedFilter('room', this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
               <option value="ALL">All Breakout Rooms (${roomNames.length})</option>
-              ${roomNames.map(r => `<option value="${r}" ${schedFilterRoom===r?'selected':''}>🚪 ${r}</option>`).join("")}
+              ${roomNames.map(r => `<option value="${r}" ${schedFilterRoom===r?'selected':''}>🚪 ${formatRoomLabel(r)}</option>`).join("")}
             </select>
             <select onchange="setSchedFilter('member', this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
               <option value="ALL">All Office Members (${memberNames.length})</option>
@@ -1554,6 +1591,100 @@
       return `${dKey} ${tKey}`;
     }
 
+    function formatRoomLabel(raw) {
+      return String(raw || "").replace(/Breakout Room/gi, "Interview Room").trim();
+    }
+
+    function getRoomNum(raw) {
+      const m = /(?:room|panel)\s*#?\s*(\d+)/i.exec(String(raw || ""));
+      return m ? String(m[1]) : "";
+    }
+
+    function getRoomShortName(raw) {
+      const n = getRoomNum(raw);
+      if (n) return `Interview Room ${n}`;
+      return formatRoomLabel(raw) || "Interview Room";
+    }
+
+    function getRoomLinksConfig() {
+      try {
+        const raw = appData && appData.config && appData.config.ROOM_LINKS_JSON;
+        const obj = raw ? JSON.parse(raw) : {};
+        return (obj && typeof obj === "object") ? obj : {};
+      } catch (e) { return {}; }
+    }
+
+    function resolveRoomLink(roomLabel, rowLink = "") {
+      const map = getRoomLinksConfig();
+      const num = getRoomNum(roomLabel);
+      if (num && map[num] && String(map[num]).trim()) return String(map[num]).trim();
+      if (rowLink && String(rowLink).trim()) return String(rowLink).trim();
+      return String((appData && appData.config && appData.config.OFFICIAL_TEAMS_LINK) || "").trim();
+    }
+
+    function getRoomTheme(raw) {
+      const n = getRoomNum(raw);
+      if (n === "1") return {
+        btn: "bg-blue-700 hover:bg-blue-800 text-white",
+        badge: "bg-blue-100 text-blue-800 border-blue-300",
+        cardBorder: "border-l-blue-600",
+        cardBg: "bg-blue-50/30"
+      };
+      if (n === "2") return {
+        btn: "bg-emerald-700 hover:bg-emerald-800 text-white",
+        badge: "bg-emerald-100 text-emerald-800 border-emerald-300",
+        cardBorder: "border-l-emerald-600",
+        cardBg: "bg-emerald-50/30"
+      };
+      if (n === "3") return {
+        btn: "bg-orange-600 hover:bg-orange-700 text-white",
+        badge: "bg-orange-100 text-orange-800 border-orange-300",
+        cardBorder: "border-l-orange-600",
+        cardBg: "bg-orange-50/30"
+      };
+      return {
+        btn: "bg-[#4F46E5] hover:bg-[#4338CA] text-white",
+        badge: "bg-indigo-100 text-indigo-800 border-indigo-300",
+        cardBorder: "border-l-[#4F46E5]",
+        cardBg: "bg-[#FDFBF7]"
+      };
+    }
+
+    function buildRoomTransitionBadge(prevApp, curApp) {
+      if (!prevApp || !curApp) return "";
+      if (String(prevApp.Interview_Date || "").trim() !== String(curApp.Interview_Date || "").trim()) return "";
+      const prevNum = getRoomNum(prevApp.Assigned_Observer);
+      const curNum = getRoomNum(curApp.Assigned_Observer);
+      if (!prevNum || !curNum) return "";
+      if (prevNum === curNum) {
+        return `<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-extrabold">✅ Stay in Interview Room ${curNum} (No need to leave the call)</div>`;
+      }
+      return `<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-400 text-amber-950 text-[11px] font-extrabold">🔄 Room Change: Leave Interview Room ${prevNum} &amp; click JOIN INTERVIEW ROOM ${curNum}</div>`;
+    }
+
+    async function saveRoomLinksNow() {
+      const roomLinks = {
+        "1": (document.getElementById("roomLink_1")?.value || "").trim(),
+        "2": (document.getElementById("roomLink_2")?.value || "").trim(),
+        "3": (document.getElementById("roomLink_3")?.value || "").trim()
+      };
+      showToast("Saving Room 1, 2 & 3 links and syncing booked interviews...");
+      const r = await apiCall("saveRoomLinks", { requesterRole: currentUser.role, roomLinks });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
+    async function renameRoomsInSheetNow(targetPrefix) {
+      const msg = targetPrefix === "Interview Room"
+        ? 'Rename all "Breakout Room 1/2/3" entries in your Google Sheet (Member_Rooms, Interview_Slots, Applications_Map) to "Interview Room 1/2/3"?'
+        : 'Revert all "Interview Room 1/2/3" entries in your Google Sheet back to "Breakout Room 1/2/3"?';
+      if (!confirm(msg)) return;
+      showToast("Updating room names in Google Sheet...");
+      const r = await apiCall("renameRoomsInSheet", { requesterRole: currentUser.role, targetPrefix });
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) refreshData();
+    }
+
     function openSlotPicker(mapId, candName, pid) {
       const board = appData.slotBoard || [];
       if (!board.length) { showToast("No interview slots generated by PhD Office yet.", true); return; }
@@ -1572,7 +1703,7 @@
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">2. Select Breakout Room</label>
+              <label class="block text-xs font-bold text-slate-600 mb-1">2. Select Interview Room</label>
               <select id="pickRoom" onchange="renderSlotBoxes()" class="w-full px-3 py-2 border rounded-xl text-sm font-semibold bg-[#FDFBF7]"></select>
             </div>
           </div>
@@ -1604,7 +1735,7 @@
       const sel = document.getElementById("pickRoom");
       sel.innerHTML = rooms.map(r => {
         const freeCnt = board.filter(s => s.room === r && !s.isBooked).length;
-        return `<option value="${r}">🚪 ${r} (${freeCnt} free)</option>`;
+        return `<option value="${r}">🚪 ${formatRoomLabel(r)} (${freeCnt} free)</option>`;
       }).join("");
       selectedSlotId = "";
       renderSlotBoxes();
@@ -1649,7 +1780,7 @@
         if (myBusyTimes[stClean]) {
           return `<div class="p-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-center cursor-not-allowed opacity-85" title="You already have a slot at this time in ${myBusyTimes[stClean]}">
             <div class="text-xs font-extrabold">${tLabel}</div>
-            <div class="text-[10px] font-bold mt-0.5">⚠️ You're in ${myBusyTimes[stClean].replace('Breakout ', '')}</div>
+            <div class="text-[10px] font-bold mt-0.5">⚠️ You're in ${formatRoomLabel(myBusyTimes[stClean]).replace('Interview ', '')}</div>
           </div>`;
         }
         const isSel = selectedSlotId === s.slotId;
@@ -1681,35 +1812,43 @@
 
     function renderGuideInterviews() {
       const apps = (appData.applications || []).filter(a => a.Interview_Date).sort((a, b) => dateTimeSortKey(a.Interview_Date, a.Interview_Time).localeCompare(dateTimeSortKey(b.Interview_Date, b.Interview_Time)));
-      const hubLink = (appData.config && appData.config.OFFICIAL_TEAMS_LINK) || "";
       return `
         <div class="card-warm p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h3 class="text-lg font-extrabold text-slate-800">Join Interview &amp; Enter Marks (Guide Only)</h3>
-              <p class="text-xs text-slate-500">Evaluated: <b class="text-emerald-700">${apps.filter(a => a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED').length} / ${apps.length}</b> • Marks &amp; selection status are never displayed to candidates on the portal; PhD Office notifies selected candidates via official email.</p>
+              <p class="text-xs text-slate-500">Evaluated: <b class="text-emerald-700">${apps.filter(a => a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED').length} / ${apps.length}</b> • Click the big color-coded <b>JOIN INTERVIEW ROOM</b> button for each candidate. Marks are never displayed to candidates on the portal.</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="printResultSheetPDF('guide')" class="btn-pill bg-[#0369A1]">🖨️ Print / PDF Result Sheet</button>
               <button onclick="downloadResultSheetWord('guide')" class="btn-pill bg-[#0F766E]">📄 Word Result Sheet (.doc)</button>
             </div>
           </div>
-          <div class="space-y-3">
-            ${apps.length ? apps.map(a => `
-              <div class="p-4 rounded-xl border border-[#EFE8DF] bg-[#FDFBF7] flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <div class="font-extrabold text-slate-800">${a.Candidate_Name} <span class="text-xs font-semibold text-slate-400">(${a.Application_Number})</span></div>
-                  <div class="text-xs text-slate-700 mt-0.5">Proposal <b>${a.Proposal_ID}</b> — ${a.Topic_Title || ''}</div>
-                  <div class="text-xs text-slate-600 mt-0.5">📅 <b>${a.Interview_Date}</b> | 🕒 <b>${a.Interview_Time} IST</b> • 🚪 <b>${a.Assigned_Observer}</b></div>
-                  <div class="text-xs mt-1.5">${(a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED') ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">✅ Marks Submitted: ${a.Guide_Decision}${a.Total_Marks_100 ? ` (${a.Total_Marks_100}/100)` : ''}</span>` : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">⏳ Pending Marks</span>`}</div>
+          <div class="space-y-3.5">
+            ${apps.length ? apps.map((a, idx) => {
+              const roomName = getRoomShortName(a.Assigned_Observer);
+              const th = getRoomTheme(a.Assigned_Observer);
+              const joinUrl = resolveRoomLink(a.Assigned_Observer, a.Teams_Meeting_Link);
+              const transBadge = buildRoomTransitionBadge(idx > 0 ? apps[idx - 1] : null, a);
+              return `
+              <div class="p-4 sm:p-5 rounded-2xl border border-[#EFE8DF] border-l-4 ${th.cardBorder} ${th.cardBg} flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-extrabold text-xs text-slate-900">📅 ${a.Interview_Date} &nbsp;•&nbsp; 🕒 ${a.Interview_Time} IST</span>
+                    <span class="px-2.5 py-1 rounded-lg border text-xs font-extrabold uppercase ${th.badge}">🚪 ${roomName}</span>
+                    ${(a.Guide_Decision && a.Guide_Decision !== 'NOT INTERVIEWED') ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">✅ ${a.Guide_Decision}${a.Total_Marks_100 ? ` (${a.Total_Marks_100}/100)` : ''}</span>` : `<span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">⏳ Pending Marks</span>`}
+                  </div>
+                  <div class="text-base font-extrabold text-slate-900 pt-0.5">${a.Candidate_Name} <span class="text-xs font-semibold text-slate-500">(${a.Application_Number} • ${a.Mode})</span></div>
+                  <div class="text-xs text-slate-700">Proposal <b>${a.Proposal_ID}</b> — ${a.Topic_Title || ''}</div>
+                  ${transBadge}
                 </div>
-                <div class="flex items-center gap-2">
-                  ${(a.Teams_Meeting_Link || hubLink) ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="btn-pill bg-[#4F46E5]">🎥 Join Official Teams Hub</a>` : ''}
-                  <button onclick="openCandidateProfileModal('${a.Application_Number}')" class="btn-pill bg-[#0F766E]">👁️ Profile & Docs</button>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  ${joinUrl ? `<a href="${joinUrl}" target="_blank" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-extrabold text-sm shadow-sm transition ${th.btn}">🎥 JOIN ${roomName.toUpperCase()} ↗</a>` : `<span class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs">Link Pending</span>`}
+                  <button onclick="openCandidateProfileModal('${a.Application_Number}')" class="btn-pill bg-[#0F766E]">👁️ Profile &amp; Docs</button>
                   <button onclick="openEvalModal('${a.Map_ID}', '${a.Candidate_Name}', ${a.MET_Marks_35 || 0})" class="btn-pill bg-[#D94E1F]">📝 Enter Marks</button>
                 </div>
-              </div>
-            `).join("") : `<div class="text-center text-slate-400 py-8 text-sm">No interviews scheduled yet.</div>`}
+              </div>`;
+            }).join("") : `<div class="text-center text-slate-400 py-8 text-sm">No interviews scheduled yet.</div>`}
           </div>
         </div>
       `;
@@ -1783,7 +1922,6 @@
 
     function renderCandidateInterviews() {
       const apps = (appData.applications || []).slice();
-      const hubLink = (appData.config && appData.config.OFFICIAL_TEAMS_LINK) || "";
 
       if (candIntSort === "date") apps.sort((a, b) => dateTimeSortKey(a.Interview_Date, a.Interview_Time).localeCompare(dateTimeSortKey(b.Interview_Date, b.Interview_Time)));
       else if (candIntSort === "guide") apps.sort((a, b) => stripNamePrefix(a.Guide_Name).localeCompare(stripNamePrefix(b.Guide_Name)));
@@ -1794,7 +1932,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-lg font-extrabold text-slate-800">My Interview Schedule &amp; Opted Proposals</h3>
-              <p class="text-xs text-slate-500">Join the Official Teams Hub 5 minutes early using your <b>Original Full Name</b> and wait in the Lobby.</p>
+              <p class="text-xs text-slate-500">Click the big <b>JOIN INTERVIEW ROOM</b> button 5 minutes early using your <b>Original Full Name</b> and wait in the Lobby.</p>
             </div>
             <div class="flex flex-wrap gap-1.5">
               <button onclick="setCandIntSort('date')" class="pill-tab border ${candIntSort==='date'?'active border-[#D94E1F]':'border-slate-200'}">📅 Date-Wise</button>
@@ -1807,20 +1945,28 @@
             <b>📩 Important Notice Regarding Interview Results:</b> Selection results will <b>not</b> be displayed on this portal at any time. If selected, you will receive an <b>official email directly from the PhD Office, KMC Manipal</b>.
           </div>
 
-          <div class="space-y-3">
-            ${apps.map(a => `
-              <div class="p-4 rounded-xl border border-[#EFE8DF] bg-[#FDFBF7] flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                  <span class="px-2 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-[10px] font-bold">Preference ${a.Preference_Rank}</span>
-                  <div class="font-extrabold text-slate-800 mt-1">${a.Proposal_ID} — ${a.Topic_Title}</div>
-                  <div class="text-xs text-slate-500">Guide: <b>${a.Guide_Name}</b> • Status: <b>${a.Shortlist_Status}</b></div>
-                  ${a.Interview_Date ? `<div class="text-xs font-bold text-emerald-700 mt-1">📅 ${a.Interview_Date} | 🕒 ${a.Interview_Time} IST • 🚪 ${a.Assigned_Observer || 'Breakout Room'}</div>` : '<div class="text-xs text-slate-400 mt-1">Interview slot not booked yet.</div>'}
+          <div class="space-y-3.5">
+            ${apps.map(a => {
+              const roomName = getRoomShortName(a.Assigned_Observer);
+              const th = getRoomTheme(a.Assigned_Observer);
+              const joinUrl = a.Interview_Date ? resolveRoomLink(a.Assigned_Observer, a.Teams_Meeting_Link) : "";
+              return `
+              <div class="p-4 sm:p-5 rounded-2xl border border-[#EFE8DF] ${a.Interview_Date ? `border-l-4 ${th.cardBorder} ${th.cardBg}` : 'bg-[#FDFBF7]'} flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-[10px] font-bold">Preference ${a.Preference_Rank}</span>
+                    ${a.Interview_Date ? `<span class="px-2.5 py-0.5 rounded-lg bg-white border border-slate-200 text-xs font-extrabold text-slate-900">📅 ${a.Interview_Date} • 🕒 ${a.Interview_Time} IST</span>` : ''}
+                    ${a.Interview_Date ? `<span class="px-2.5 py-0.5 rounded-lg border text-xs font-extrabold uppercase ${th.badge}">🚪 ${roomName}</span>` : ''}
+                  </div>
+                  <div class="text-base font-extrabold text-slate-900">${a.Proposal_ID} — ${a.Topic_Title}</div>
+                  <div class="text-xs text-slate-600">Research Guide: <b>${a.Guide_Name}</b> • Status: <b>${a.Shortlist_Status}</b></div>
+                  ${!a.Interview_Date ? '<div class="text-xs text-slate-400">Interview slot not booked yet.</div>' : ''}
                 </div>
-                <div class="flex items-center gap-2">
-                  ${(a.Teams_Meeting_Link || hubLink) && a.Interview_Date ? `<a href="${a.Teams_Meeting_Link || hubLink}" target="_blank" class="btn-pill bg-[#4F46E5]">🎥 Join Official Teams Hub</a>` : ''}
+                <div class="flex items-center gap-2 shrink-0">
+                  ${joinUrl ? `<a href="${joinUrl}" target="_blank" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-extrabold text-sm shadow-sm transition ${th.btn}">🎥 JOIN ${roomName.toUpperCase()} ↗</a>` : ''}
                 </div>
-              </div>
-            `).join("")}
+              </div>`;
+            }).join("")}
           </div>
         </div>
       `;
@@ -2791,7 +2937,7 @@
             time: `${cleanTimeDisplay(s.Start_Time)} – ${cleanTimeDisplay(s.End_Time)}`,
             sortTime: cleanTimeDisplay(s.Start_Time),
             member: s.Member_Name || "",
-            room: s.Breakout_Room_Name || "Room",
+            room: formatRoomLabel(s.Breakout_Room_Name || "Interview Room"),
             guide: isBk ? (s.Guide_Name || "-") : "-",
             guidePhone: isBk ? (s.Guide_Phone || "") : "",
             candidate: isBk ? `${s.Candidate_Name || ""}${s.Application_Number ? ` (${s.Application_Number})` : ""}` : "-",
