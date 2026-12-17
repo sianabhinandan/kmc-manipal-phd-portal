@@ -810,6 +810,7 @@
         if (can("manage_guide_prefs")) btns.push(`<button onclick="switchTab('guidePrefs')" class="btn-pill bg-[#0369A1]">🎯 Guide Pref Limits</button>`);
         if (can("view_allotments") || can("verify_candidate_docs")) btns.push(`<button onclick="switchTab('allotments')" class="btn-pill bg-[#BE123C]">⚠️ Allotments & Docs (${conflicts})</button>`);
         if (can("view_user_credentials")) btns.push(`<button onclick="switchTab('users')" class="btn-pill bg-[#334155]">🔑 Manage User Powers</button>`);
+        if (currentUser.role === "SUPER_ADMIN") btns.push(`<a href="/duty-planner.html" target="_blank" class="btn-pill bg-[#0F766E]">🎛️ Open Duty Planner ↗</a>`);
         btns.push(`<button onclick="refreshData()" class="btn-pill bg-[#7E22CE]">⚡ Refresh Data</button>`);
         actionButtons = btns.join("");
       } else if (currentUser.role === "GUIDE") {
@@ -1444,6 +1445,7 @@
           <div class="flex flex-wrap gap-2">
             <button type="button" onclick="openRosterPreviewModal()" class="btn-pill bg-[#0369A1]">📋 All Duties &amp; Roster (Filter / Print PDF)</button>
             <button type="button" onclick="openDutySwapModal()" class="btn-pill bg-[#7E22CE]">🔄 Swap Duty Shift</button>
+            ${currentUser && currentUser.role === "SUPER_ADMIN" ? `<a href="/duty-planner.html" target="_blank" class="btn-pill bg-[#D94E1F]">🎛️ Open Exclusive Duty Planner ↗</a>` : ''}
           </div>
         </div>
       `;
