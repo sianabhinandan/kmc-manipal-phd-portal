@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KMC Manipal • Exclusive Duty Planner & Simulator (2026)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #FDFBF7; color: #1E293B; }
+    .card { background: #FFFFFF; border: 1px solid #EFE8DF; border-radius: 1rem; box-shadow: 0 2px 10px rgba(107, 62, 38, 0.05); }
+    .btn { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.55rem 1rem; border-radius: 0.75rem; font-weight: 700; font-size: 0.8rem; transition: all 0.15s; cursor: pointer; }
+    .btn:hover { opacity: 0.92; transform: translateY(-1px); }
+    .pill-item { transition: all 0.12s; cursor: grab; user-select: none; }
+    .pill-item:active { cursor: grabbing; }
+    .pill-item.active-brush { box-shadow: 0 0 0 3px #D94E1F; transform: scale(1.03); }
+    .pill-cand.active-cand { box-shadow: 0 0 0 3px #7E22CE; transform: scale(1.02); }
+    .drop-over { background-color: #FEF3C7 !important; outline: 2px dashed #D94E1F !important; }
+    .hidden-el { display: none !important; }
+    @media print { .no-print { display: none !important; } body { background: #FFF; } .card { box-shadow: none; border: 1px solid #CBD5E1; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== CONFIG (PASTE YOUR APPS SCRIPT WEB APP URL) ==================== -->
+  <script>
+    const PORTAL_CONFIG = {
+      API_URL: "https://script.google.com/macros/s/AKfycbxiaPQNff5NSrykmS58DO4XesHv6TZAl_U_tsFnYIMhsQuLVW4mQqf_C6Fh76OV90b3ew/exec",
+      API_SECRET: "KMC_MANIPAL_PHD_2026_SECRET"
+    };
+  </script>
+
+  <!-- ==================== SUPER ADMIN LOGIN GATE ==================== -->
+  <div id="loginGate" class="hidden-el min-h-screen flex items-center justify-center p-4">
+    <div class="card w-full max-w-md p-8 space-y-5">
+      <div class="text-center">
+        <div class="w-14 h-14 mx-auto mb-2 rounded-full bg-[#D94E1F] text-white flex items-center justify-center font-extrabold text-lg shadow">KMC</div>
+        <h1 class="text-xl font-extrabold text-slate-900">Exclusive Duty Planner &amp; Simulator</h1>
+        <p class="text-xs font-bold text-[#D94E1F] uppercase mt-0.5">Super Admin Access Only</p>
+      </div>
+      <form id="loginForm" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Super Admin Email or User ID</label>
+          <input id="lgId" type="text" required placeholder="phdoffice.kmc@manipal.edu or ADMIN001" class="w-full px-3.5 py-2.5 rounded-xl border text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Password</label>
+          <input id="lgPass" type="password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border text-sm" />
+        </div>
+        <div id="lgErr" class="text-xs font-bold text-red-600 hidden-el"></div>
+        <button id="lgBtn" type="submit" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-extrabold text-sm">Sign In to Duty Planner</button>
+      </form>
+      <div class="text-center">
+        <a href="/" class="text-xs font-bold text-sky-700 hover:underline">← Back to Main PhD Portal</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN PLANNER SHELL ==================== -->
+  <div id="plannerShell" class="hidden-el flex-1 flex flex-col">
+    <!-- Top Sticky Header -->
+    <header class="bg-white border-b-2 border-[#D94E1F] sticky top-0 z-30 shadow-xs no-print">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-[#D94E1F] text-white flex items-center justify-center font-extrabold text-sm">KMC</div>
+          <div>
+            <div class="font-extrabold text-base text-slate-900">PhD Interview Duty Planner &amp; Simulator</div>
+            <div class="text-[11px] font-bold text-[#D94E1F] uppercase">All Coordinators Pool • Drag &amp; Drop or Tap-to-Assign • 21–24 Dec</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="loadPlannerData()" class="btn bg-emerald-600 text-white">🔄 Reload Sheet</button>
+          <button onclick="saveMainDutiesToSheet()" id="saveMainBtn" class="btn bg-[#D94E1F] text-white">💾 Push 21–23 Dec to Portal</button>
+          <button onclick="printDutySheetPDF()" class="btn bg-[#0369A1] text-white">🖨️ Print / PDF</button>
+          <button onclick="downloadDutyExcel()" class="btn bg-[#0F766E] text-white">📊 Excel (.xlsx)</button>
+          <a href="/" class="btn bg-slate-200 text-slate-800">← Portal</a>
+        </div>
+      </div>
+
+      <!-- View Switcher Tabs -->
+      <div class="border-t border-[#F3ECE3] bg-[#FDFBF7]">
+        <div class="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-2">
+            <button id="tabBtn_main" onclick="switchView('main')" class="btn bg-[#D94E1F] text-white">📋 21–23 Dec Full Duty Sheet</button>
+            <button id="tabBtn_dec24" onclick="switchView('dec24')" class="btn bg-white border border-slate-300 text-slate-700">📅 24 Dec — Dr. Bharti Bisht</button>
+            <button id="tabBtn_summary" onclick="switchView('summary')" class="btn bg-white border border-slate-300 text-slate-700">📊 Coordinator Duty Counter</button>
+          </div>
+          <div id="unsavedBadge" class="hidden-el px-3 py-1 rounded-full bg-amber-100 border border-amber-400 text-amber-900 text-xs font-extrabold">● Unsaved Changes</div>
+        </div>
+      </div>
+
+      <!-- Sticky Tablet Coordinator Pool (ALL Coordinators + Super Admin — Drag OR Tap) -->
+      <div class="border-t border-[#EFE8DF] bg-white">
+        <div class="max-w-7xl mx-auto px-4 py-2.5 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="font-extrabold text-slate-700">
+              👆 <span class="text-[#D94E1F]">ALL COORDINATORS TABLET BAR:</span> <b>Drag &amp; drop</b> any name onto a Shift Block / Slot Row — OR <b>tap a name</b>, then tap any Block / Row to assign! (Leave unavailable staff untouched.)
+            </div>
+            <div id="coordPoolCount" class="text-[10px] font-bold text-slate-500"></div>
+          </div>
+          <div id="coordBrushBar" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+      <!-- Clash Banner -->
+      <div id="clashAlertBox" class="hidden-el p-4 rounded-2xl bg-red-50 border-2 border-red-400 text-red-900 text-xs space-y-1"></div>
+
+      <!-- Loading State -->
+      <div id="loadingBox" class="card p-10 text-center text-slate-500 font-bold">Loading live slots &amp; coordinators from Google Sheet...</div>
+
+      <!-- VIEW 1: 21-23 DEC FULL DUTY SHEET -->
+      <section id="view_main" class="hidden-el space-y-4">
+        <div class="card p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="fltDate" onchange="renderMainSheet()" class="px-3 py-2 border rounded-xl font-bold bg-[#FDFBF7]">
+              <option value="ALL">📅 All Dates</option>
+            </select>
+            <select id="fltRoom" onchange="renderMainSheet()" class="px-3 py-2 border rounded-xl font-bold bg-[#FDFBF7]">
+              <option value="ALL">🚪 All Rooms</option>
+            </select>
+            <select id="fltStatus" onchange="renderMainSheet()" class="px-3 py-2 border rounded-xl font-bold bg-[#FDFBF7]">
+              <option value="ALL">All Slots (Booked + Empty)</option>
+              <option value="BOOKED">Booked Only</option>
+              <option value="EMPTY">Empty Only</option>
+              <option value="UNASSIGNED">Blank / Unassigned Only</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="clearAllCoordinators()" class="btn bg-slate-700 text-white">🧹 Clear All Coordinators to Blank</button>
+          </div>
+        </div>
+
+        <div id="mainSheetStats" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs"></div>
+        <div id="mainSheetContainer" class="space-y-4"></div>
+      </section>
+
+      <!-- VIEW 2: 24 DEC - DR. BHARTI BISHT (SIDE-BY-SIDE SLOTS + CANDIDATES TABLET POOL) -->
+      <section id="view_dec24" class="hidden-el space-y-4">
+        <div class="card p-5 space-y-4 border-l-4 border-l-[#7E22CE]">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">📅 24-12-2026 Special Interview Day — Dr. Bharti Bisht</h2>
+              <p class="text-xs text-slate-600 mt-0.5">Drag or tap <b>Candidates</b> (from the right panel) and <b>Coordinators</b> (from the top bar) into any 15-minute slot below. When ready, click <b>Push 24 Dec to Portal</b> — Guides &amp; Candidates will see their Date, Time, Room &amp; Teams Link (without Coordinator names).</p>
+            </div>
+            <button onclick="saveDec24ToSheet()" id="saveDec24Btn" class="btn bg-[#7E22CE] text-white">💾 Push 24 Dec to Portal</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs bg-[#FDFBF7] p-3.5 rounded-xl border border-[#EFE8DF]">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Special Date (IST)</label>
+              <input id="d24Date" value="24-12-2026" class="w-full px-2.5 py-2 border rounded-lg font-bold bg-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Research Guide</label>
+              <select id="d24Guide" onchange="activeCandBrushId=''; renderAll();" class="w-full px-2.5 py-2 border rounded-lg font-bold bg-white"></select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Interview Room</label>
+              <select id="d24Room" class="w-full px-2.5 py-2 border rounded-lg font-bold bg-white">
+                <option value="Interview Room 1">Interview Room 1 (Blue)</option>
+                <option value="Interview Room 2">Interview Room 2 (Emerald)</option>
+                <option value="Interview Room 3">Interview Room 3 (Orange)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Start</label>
+                <input id="d24Start" type="time" value="09:15" onchange="rebuildDec24Grid()" class="w-full px-2 py-2 border rounded-lg font-bold bg-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">End</label>
+                <input id="d24End" type="time" value="17:00" onchange="rebuildDec24Grid()" class="w-full px-2 py-2 border rounded-lg font-bold bg-white" />
+              </div>
+            </div>
+            <div class="flex flex-col justify-end gap-1.5">
+              <label class="inline-flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+                <input id="d24SkipLunch" type="checkbox" onchange="rebuildDec24Grid()" class="w-4 h-4 accent-[#7E22CE]" />
+                <span>Skip Lunch (12:30–14:00)</span>
+              </label>
+              <div class="flex gap-1.5">
+                <button type="button" onclick="autoFillGuideCandidates()" class="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-[11px]">⚡ Auto-Fill All</button>
+                <button type="button" onclick="clearDec24Assignments()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-700 font-bold text-[11px]">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bulk Assign Coordinator for 24 Dec -->
+          <div class="flex flex-wrap items-center gap-2 text-xs bg-purple-50/60 p-3 rounded-xl border border-purple-200">
+            <span class="font-extrabold text-purple-900">Quick Assign Coordinator:</span>
+            <select id="d24BulkCoord" class="px-2.5 py-1.5 border rounded-lg font-bold bg-white"></select>
+            <button type="button" onclick="bulkAssignDec24('ALL')" class="px-3 py-1.5 rounded-lg bg-purple-700 text-white font-bold">All Slots</button>
+            <button type="button" onclick="bulkAssignDec24('MORNING')" class="px-3 py-1.5 rounded-lg bg-blue-700 text-white font-bold">Morning (&lt; 12:30)</button>
+            <button type="button" onclick="bulkAssignDec24('AFTERNOON')" class="px-3 py-1.5 rounded-lg bg-orange-600 text-white font-bold">Afternoon (≥ 12:30)</button>
+            <span id="d24CandidateStats" class="ml-auto font-extrabold text-purple-900"></span>
+          </div>
+
+          <!-- Side-by-Side: Left = 24 Dec Slots Table | Right = Dr. Bharti Bisht's Candidates Tablet Pool -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div id="dec24TableWrap" class="lg:col-span-8 overflow-x-auto border border-[#EFE8DF] rounded-xl"></div>
+            <div class="lg:col-span-4 border border-purple-200 rounded-xl bg-purple-50/30 p-3.5 space-y-2.5 lg:sticky lg:top-52">
+              <div>
+                <div class="text-xs font-extrabold text-purple-900 uppercase">🎓 Allotted Candidates Pool</div>
+                <div class="text-[11px] text-slate-600 mt-0.5"><b>Drag</b> any candidate onto a slot on the left, or <b>tap</b> a candidate pill then tap a slot row.</div>
+              </div>
+              <div id="d24CandPool" class="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: COORDINATOR DUTY COUNTER SUMMARY -->
+      <section id="view_summary" class="hidden-el space-y-4">
+        <div class="card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">📊 Live Coordinator Duty Counter (21–23 Dec + 24 Dec Combined)</h2>
+              <p class="text-xs text-slate-500">Updates instantly as you assign or drag duties in either tab. Unavailable coordinators simply stay at 0.</p>
+            </div>
+            <button onclick="printDutySheetPDF()" class="btn bg-[#0369A1] text-white">🖨️ Print Full Charter + Counter</button>
+          </div>
+          <div id="summaryTableWrap" class="overflow-x-auto"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden-el fixed bottom-5 right-5 z-50 px-5 py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold shadow-lg"></div>
+
+  <script>
+    let currentUser = null;
+    let rawData = null;
+    let workingSlots = [];     // 21-23 Dec slots
+    let dec24Slots = [];       // 24 Dec generated 15-min interval slots
+    let allMembers = [];       // ALL active coordinators + Super Admin (none excluded)
+    let activeBrushId = "";    // Active coordinator pill for 1-tap assign
+    let activeCandBrushId = "";// Active 24-Dec candidate pill for 1-tap assign
+    let activeView = "main";
+    let hasUnsaved = false;
+
+    function showToast(msg, isErr = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `fixed bottom-5 right-5 z-50 px-5 py-3 rounded-xl text-white text-sm font-semibold shadow-lg ${isErr ? 'bg-red-600' : 'bg-slate-900'}`;
+      setTimeout(() => t.classList.add("hidden-el"), 3500);
+    }
+
+    async function apiCall(action, payload = {}) {
+      const enriched = { ...payload };
+      if (currentUser && !enriched.requesterId) enriched.requesterId = currentUser.userId;
+      if (currentUser && !enriched.requesterRole) enriched.requesterRole = currentUser.role;
+      const res = await fetch(PORTAL_CONFIG.API_URL, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ apiSecret: PORTAL_CONFIG.API_SECRET, action, payload: enriched })
+      });
+      return res.json();
+    }
+
+    function formatRoomLabel(raw) {
+      return String(raw || "").replace(/Breakout Room/gi, "Interview Room").trim() || "Interview Room 1";
+    }
+    function getRoomNum(raw) {
+      const m = /(?:room|panel)\s*#?\s*(\d+)/i.exec(String(raw || ""));
+      return m ? String(m[1]) : "";
+    }
+    function getRoomBadgeCls(raw) {
+      const n = getRoomNum(raw);
+      if (n === "1") return "bg-blue-100 text-blue-800 border-blue-300";
+      if (n === "2") return "bg-emerald-100 text-emerald-800 border-emerald-300";
+      if (n === "3") return "bg-orange-100 text-orange-800 border-orange-300";
+      return "bg-indigo-100 text-indigo-800 border-indigo-300";
+    }
+    function dateSortKey(dStr) {
+      const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(dStr || "").trim());
+      return m ? `${m[3]}-${m[2]}-${m[1]}` : String(dStr || "9999");
+    }
+    function toMins(tStr) {
+      const p = String(tStr || "00:00").split(":");
+      return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0);
+    }
+    function minsToHM(m) {
+      return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    }
+
+    function getActiveCoordinators() {
+      return allMembers.filter(m => m.active === "YES");
+    }
+
+    // ==================== AUTH BOOTSTRAP ====================
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("lgBtn");
+      const err = document.getElementById("lgErr");
+      err.classList.add("hidden-el");
+      btn.disabled = true; btn.textContent = "Signing in...";
+      try {
+        const r = await apiCall("login", {
+          identifier: document.getElementById("lgId").value.trim(),
+          password: document.getElementById("lgPass").value
+        });
+        if (!r.success) { err.textContent = r.error; err.classList.remove("hidden-el"); }
+        else if (r.user.role !== "SUPER_ADMIN" && !(r.user.roles || []).includes("SUPER_ADMIN")) {
+          err.textContent = "Only Super Admin can access the Exclusive Duty Planner.";
+          err.classList.remove("hidden-el");
+        } else {
+          currentUser = { ...r.user, role: "SUPER_ADMIN" };
+          localStorage.setItem("kmc_user", JSON.stringify(currentUser));
+          enterPlanner();
+        }
+      } catch (ex) {
+        err.textContent = "Connection error. Check API_URL at top of duty-planner.html.";
+        err.classList.remove("hidden-el");
+      }
+      btn.disabled = false; btn.textContent = "Sign In to Duty Planner";
+    });
+
+    function enterPlanner() {
+      document.getElementById("loginGate").classList.add("hidden-el");
+      document.getElementById("plannerShell").classList.remove("hidden-el");
+      loadPlannerData();
+    }
+
+    async function loadPlannerData() {
+      document.getElementById("loadingBox").classList.remove("hidden-el");
+      document.getElementById("view_main").classList.add("hidden-el");
+      document.getElementById("view_dec24").classList.add("hidden-el");
+      document.getElementById("view_summary").classList.add("hidden-el");
+
+      const r = await apiCall("getDutyPlannerData", {});
+      if (!r.success) {
+        showToast(r.error || "Failed to load data.", true);
+        document.getElementById("loadingBox").textContent = "Error: " + (r.error || "Could not connect. Ensure KMC_PhD_Code_v35.js is deployed.");
+        return;
+      }
+      rawData = r;
+      allMembers = (r.members || []).slice();
+      if (r.superAdminMember) allMembers.push(r.superAdminMember);
+
+      workingSlots = (r.slots || []).map(s => ({ ...s, room: formatRoomLabel(s.room) }));
+      sortWorkingSlots();
+      assignSerialNumbers();
+
+      hasUnsaved = false;
+      updateUnsavedUI();
+      populateMainFilters();
+      populateDec24Guides();
+      rebuildDec24Grid();
+
+      document.getElementById("loadingBox").classList.add("hidden-el");
+      renderAll();
+      switchView(activeView);
+      showToast(`Loaded ${workingSlots.length} slots & all ${getActiveCoordinators().length} coordinators!`);
+    }
+
+    function sortWorkingSlots() {
+      workingSlots.sort((a, b) => {
+        const da = dateSortKey(a.date), db = dateSortKey(b.date);
+        if (da !== db) return da.localeCompare(db);
+        const ra = getRoomNum(a.room).padStart(2, "0") + a.room;
+        const rb = getRoomNum(b.room).padStart(2, "0") + b.room;
+        if (ra !== rb) return ra.localeCompare(rb);
+        return toMins(a.startTime) - toMins(b.startTime);
+      });
+    }
+
+    function assignSerialNumbers() {
+      let serial = 1;
+      workingSlots.forEach(s => {
+        if (s.isBooked) s.serialNo = serial++;
+        else s.serialNo = null;
+      });
+    }
+
+    function populateMainFilters() {
+      const dates = [...new Set(workingSlots.map(s => s.date).filter(Boolean))].sort((a, b) => dateSortKey(a).localeCompare(dateSortKey(b)));
+      const rooms = [...new Set(workingSlots.map(s => s.room).filter(Boolean))].sort();
+      const dSel = document.getElementById("fltDate");
+      const rSel = document.getElementById("fltRoom");
+      dSel.innerHTML = `<option value="ALL">📅 All Dates (${dates.length})</option>` + dates.map(d => `<option value="${d}">📅 ${d}</option>`).join("");
+      rSel.innerHTML = `<option value="ALL">🚪 All Rooms (${rooms.length})</option>` + rooms.map(rm => `<option value="${rm}">🚪 ${rm}</option>`).join("");
+    }
+
+    function switchView(v) {
+      activeView = v;
+      ["main", "dec24", "summary"].forEach(k => {
+        document.getElementById("view_" + k).classList.toggle("hidden-el", k !== v);
+        const b = document.getElementById("tabBtn_" + k);
+        b.className = k === v ? "btn bg-[#D94E1F] text-white" : "btn bg-white border border-slate-300 text-slate-700";
+      });
+      renderAll();
+    }
+
+    function setActiveBrush(memberId) {
+      activeBrushId = (activeBrushId === memberId) ? "" : memberId;
+      if (activeBrushId) activeCandBrushId = ""; // keep one active tap brush at a time
+      renderBrushBar();
+      renderDec24CandPool();
+    }
+
+    function setActiveCandBrush(mapId) {
+      activeCandBrushId = (activeCandBrushId === mapId) ? "" : mapId;
+      if (activeCandBrushId) activeBrushId = "";
+      renderBrushBar();
+      renderDec24CandPool();
+    }
+
+    function updateUnsavedUI() {
+      document.getElementById("unsavedBadge").classList.toggle("hidden-el", !hasUnsaved);
+    }
+
+    // ==================== DRAG & DROP HANDLERS ====================
+    function onDragStartCoord(ev, memberId) {
+      ev.dataTransfer.setData("text/plain", "COORD:" + memberId);
+      ev.dataTransfer.effectAllowed = "copy";
+    }
+    function onDragStartCand(ev, mapId) {
+      ev.dataTransfer.setData("text/plain", "CAND:" + mapId);
+      ev.dataTransfer.effectAllowed = "copy";
+    }
+    function onDragOverZone(ev) {
+      ev.preventDefault();
+      ev.currentTarget.classList.add("drop-over");
+    }
+    function onDragLeaveZone(ev) {
+      ev.currentTarget.classList.remove("drop-over");
+    }
+    function onDropOnMainBlock(ev, slotIdsCsv) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove("drop-over");
+      const raw = ev.dataTransfer.getData("text/plain") || "";
+      if (raw.startsWith("COORD:")) {
+        assignCoordinatorToSlotIds(slotIdsCsv.split(","), raw.substring(6));
+      }
+    }
+    function onDropOnMainRow(ev, slotId) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove("drop-over");
+      const raw = ev.dataTransfer.getData("text/plain") || "";
+      if (raw.startsWith("COORD:")) {
+        assignCoordinatorToSlotIds([slotId], raw.substring(6));
+      }
+    }
+    function onDropOnDec24Row(ev, idx) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove("drop-over");
+      const raw = ev.dataTransfer.getData("text/plain") || "";
+      if (raw.startsWith("COORD:")) {
+        onDec24CoordChange(idx, raw.substring(6));
+      } else if (raw.startsWith("CAND:")) {
+        onDec24CandChange(idx, raw.substring(5));
+      }
+    }
+
+    // ==================== WORKLOAD & CLASH ENGINE ====================
+    function computeWorkloadAndClashes() {
+      const stats = {};
+      getActiveCoordinators().forEach(m => {
+        stats[m.memberId] = { memberId: m.memberId, name: m.memberName, shifts: 0, slots: 0, booked: 0, dec24Slots: 0, dec24Booked: 0, mins: 0 };
+      });
+
+      const allCombined = [];
+      workingSlots.forEach(s => allCombined.push({ ...s, src: "main" }));
+      const d24Date = (document.getElementById("d24Date")?.value || "24-12-2026").trim();
+      const mainHasD24 = workingSlots.some(s => s.date === d24Date);
+      if (!mainHasD24) {
+        dec24Slots.forEach(s => {
+          if (s.memberId && s.includeInSave) {
+            allCombined.push({ date: d24Date, startTime: s.startTime, endTime: s.endTime, memberId: s.memberId, memberName: s.memberName, room: document.getElementById("d24Room")?.value || "Interview Room 1", isBooked: !!s.mapId, src: "dec24" });
+          }
+        });
+      }
+
+      const byMemDateRoom = {};
+      const byMemDateTime = {};
+      const clashes = [];
+
+      allCombined.forEach(s => {
+        if (!s.memberId) return;
+        if (!stats[s.memberId]) {
+          stats[s.memberId] = { memberId: s.memberId, name: s.memberName || s.memberId, shifts: 0, slots: 0, booked: 0, dec24Slots: 0, dec24Booked: 0, mins: 0 };
+        }
+        stats[s.memberId].slots++;
+        stats[s.memberId].mins += 15;
+        if (s.isBooked) stats[s.memberId].booked++;
+        if (s.src === "dec24" || s.date === d24Date) {
+          stats[s.memberId].dec24Slots++;
+          if (s.isBooked) stats[s.memberId].dec24Booked++;
+        }
+
+        const dtKey = `${s.memberId}|${s.date}|${s.startTime}`;
+        if (byMemDateTime[dtKey] && byMemDateTime[dtKey] !== s.room) {
+          clashes.push(`${stats[s.memberId].name} is assigned to BOTH ${byMemDateTime[dtKey]} and ${s.room} on ${s.date} at ${s.startTime} IST!`);
+        } else {
+          byMemDateTime[dtKey] = s.room;
+        }
+
+        const k = `${s.memberId}|${s.date}|${s.room}`;
+        if (!byMemDateRoom[k]) byMemDateRoom[k] = [];
+        byMemDateRoom[k].push(toMins(s.startTime));
+      });
+
+      Object.keys(byMemDateRoom).forEach(k => {
+        const memId = k.split("|")[0];
+        const times = byMemDateRoom[k].sort((a, b) => a - b);
+        let blk = 0;
+        for (let i = 0; i < times.length; i++) {
+          if (i === 0 || (times[i] - times[i - 1]) > 35) blk++;
+        }
+        if (stats[memId]) stats[memId].shifts += blk;
+      });
+
+      return { stats, clashes: [...new Set(clashes)] };
+    }
+
+    function renderAll() {
+      renderBrushBar();
+      renderMainSheet();
+      renderDec24Table();
+      renderDec24CandPool();
+      renderSummaryTable();
+    }
+
+    function renderBrushBar() {
+      const { stats, clashes } = computeWorkloadAndClashes();
+      const activeCoords = getActiveCoordinators();
+      document.getElementById("coordPoolCount").textContent = `${activeCoords.length} Coordinators Available to Drag / Tap`;
+
+      const bar = document.getElementById("coordBrushBar");
+      bar.innerHTML = [
+        `<button type="button" draggable="true" ondragstart="onDragStartCoord(event, '__BLANK__')" onclick="setActiveBrush('__BLANK__')" class="pill-item px-3 py-1.5 rounded-full border text-xs font-extrabold ${activeBrushId === '__BLANK__' ? 'bg-slate-800 text-white border-slate-800 active-brush' : 'bg-slate-100 text-slate-700 border-slate-300'}">⬜ Blank (Clear)</button>`,
+        ...activeCoords.map(m => {
+          const st = stats[m.memberId] || { shifts: 0, slots: 0, booked: 0 };
+          const isAct = activeBrushId === m.memberId;
+          return `<button type="button" draggable="true" ondragstart="onDragStartCoord(event, '${m.memberId}')" onclick="setActiveBrush('${m.memberId}')" class="pill-item px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 ${isAct ? 'bg-[#D94E1F] text-white border-[#D94E1F] active-brush' : 'bg-[#FFF5EE] text-slate-800 border-[#F8D5C4] hover:bg-[#FFE6D5]'}">
+            <span>${m.memberName}</span>
+            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${isAct ? 'bg-white/25 text-white' : 'bg-white text-[#D94E1F]'}">${st.shifts}d • ${st.slots}s</span>
+          </button>`;
+        })
+      ].join("");
+
+      const cBox = document.getElementById("clashAlertBox");
+      if (clashes.length) {
+        cBox.innerHTML = `<div class="font-extrabold text-sm">⚠️ Time-Clash Warning (${clashes.length}) — Same Coordinator in 2 Rooms at the Same Time:</div>` +
+          clashes.map(c => `<div>• ${c}</div>`).join("");
+        cBox.classList.remove("hidden-el");
+      } else {
+        cBox.classList.add("hidden-el");
+      }
+
+      const d24Bulk = document.getElementById("d24BulkCoord");
+      if (d24Bulk) {
+        const prev = d24Bulk.value;
+        d24Bulk.innerHTML = `<option value="">-- Select Coordinator --</option>` +
+          activeCoords.map(m => `<option value="${m.memberId}" ${prev === m.memberId ? 'selected' : ''}>${m.memberName}</option>`).join("");
+      }
+    }
+
+    // ==================== VIEW 1: 21-23 DEC FULL DUTY SHEET ====================
+    function groupSlotsIntoBlocks(slots) {
+      const byDayRoom = {};
+      slots.forEach(s => {
+        const k = `${s.date}|${s.room}`;
+        if (!byDayRoom[k]) byDayRoom[k] = [];
+        byDayRoom[k].push(s);
+      });
+      const blocks = [];
+      Object.values(byDayRoom).forEach(arr => {
+        arr.sort((a, b) => toMins(a.startTime) - toMins(b.startTime));
+        let cur = null;
+        arr.forEach(s => {
+          const stM = toMins(s.startTime);
+          const sameShift = cur && (stM - cur.lastEndM <= 20) && (cur.items.length < 4);
+          if (!sameShift) {
+            cur = { date: s.date, room: s.room, start: s.startTime, end: s.endTime, lastEndM: toMins(s.endTime), items: [s] };
+            blocks.push(cur);
+          } else {
+            cur.end = s.endTime;
+            cur.lastEndM = toMins(s.endTime);
+            cur.items.push(s);
+          }
+        });
+      });
+      return blocks;
+    }
+
+    function assignCoordinatorToSlotIds(slotIds, memberId) {
+      const idSet = new Set(slotIds);
+      const mem = memberId && memberId !== "__BLANK__" ? allMembers.find(m => m.memberId === memberId) : null;
+      workingSlots.forEach(s => {
+        if (idSet.has(s.slotId)) {
+          s.memberId = mem ? mem.memberId : "";
+          s.memberName = mem ? mem.memberName : "";
+        }
+      });
+      hasUnsaved = true;
+      updateUnsavedUI();
+      renderAll();
+    }
+
+    function onBlockTap(slotIdsCsv) {
+      if (!activeBrushId) return;
+      assignCoordinatorToSlotIds(slotIdsCsv.split(","), activeBrushId);
+    }
+
+    function onRowTap(slotId) {
+      if (!activeBrushId) return;
+      assignCoordinatorToSlotIds([slotId], activeBrushId);
+    }
+
+    function clearAllCoordinators() {
+      if (!confirm("Clear ALL coordinator names in the simulator to blank? (Google Sheet will NOT change until you click Push to Portal.)")) return;
+      workingSlots.forEach(s => { s.memberId = ""; s.memberName = ""; });
+      hasUnsaved = true;
+      updateUnsavedUI();
+      renderAll();
+      showToast("All coordinator fields cleared to blank in simulator.");
+    }
+
+    function renderMainSheet() {
+      const fltD = document.getElementById("fltDate")?.value || "ALL";
+      const fltR = document.getElementById("fltRoom")?.value || "ALL";
+      const fltS = document.getElementById("fltStatus")?.value || "ALL";
+
+      const filtered = workingSlots.filter(s => {
+        if (fltD !== "ALL" && s.date !== fltD) return false;
+        if (fltR !== "ALL" && s.room !== fltR) return false;
+        if (fltS === "BOOKED" && !s.isBooked) return false;
+        if (fltS === "EMPTY" && s.isBooked) return false;
+        if (fltS === "UNASSIGNED" && s.memberId) return false;
+        return true;
+      });
+
+      const totalBk = workingSlots.filter(s => s.isBooked).length;
+      const totalEmp = workingSlots.length - totalBk;
+      const unassignedCnt = workingSlots.filter(s => !s.memberId).length;
+
+      document.getElementById("mainSheetStats").innerHTML = `
+        <div class="card p-3"><div class="text-[10px] font-bold text-slate-400 uppercase">Total Slots</div><div class="text-xl font-extrabold text-slate-900">${workingSlots.length}</div></div>
+        <div class="card p-3"><div class="text-[10px] font-bold text-emerald-700 uppercase">Booked Interviews</div><div class="text-xl font-extrabold text-emerald-700">#1 – #${totalBk} (${totalBk})</div></div>
+        <div class="card p-3"><div class="text-[10px] font-bold text-sky-700 uppercase">Empty / Open Slots</div><div class="text-xl font-extrabold text-sky-700">${totalEmp}</div></div>
+        <div class="card p-3 ${unassignedCnt ? 'border-amber-300 bg-amber-50/40' : ''}"><div class="text-[10px] font-bold ${unassignedCnt ? 'text-amber-800' : 'text-slate-400'} uppercase">Blank / Unassigned</div><div class="text-xl font-extrabold ${unassignedCnt ? 'text-amber-800' : 'text-emerald-700'}">${unassignedCnt}</div></div>
+      `;
+
+      const blocks = groupSlotsIntoBlocks(filtered);
+      const activeCoords = getActiveCoordinators();
+      const box = document.getElementById("mainSheetContainer");
+
+      if (!blocks.length) {
+        box.innerHTML = `<div class="card p-8 text-center text-slate-400 text-sm">No slots match the selected filter.</div>`;
+        return;
+      }
+
+      box.innerHTML = blocks.map((blk, bIdx) => {
+        const slotIdsCsv = blk.items.map(x => x.slotId).join(",");
+        const memIds = [...new Set(blk.items.map(x => x.memberId || ""))];
+        const blockMemId = memIds.length === 1 ? memIds[0] : "__MIXED__";
+        const blkBooked = blk.items.filter(x => x.isBooked).length;
+        const hasBlank = blk.items.some(x => !x.memberId);
+
+        return `
+          <div class="card overflow-hidden ${hasBlank ? 'border-amber-300' : ''}">
+            <div ondragover="onDragOverZone(event)" ondragleave="onDragLeaveZone(event)" ondrop="onDropOnMainBlock(event, '${slotIdsCsv}')" onclick="if(event.target.tagName!=='SELECT' && event.target.tagName!=='OPTION') onBlockTap('${slotIdsCsv}')" class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${hasBlank ? 'bg-amber-50/50' : 'bg-[#FDFBF7]'} ${activeBrushId ? 'cursor-pointer hover:bg-orange-50' : ''}">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[11px] font-extrabold">Block ${bIdx + 1}</span>
+                <span class="font-extrabold text-sm text-slate-900">📅 ${blk.date}</span>
+                <span class="px-2.5 py-0.5 rounded-lg border text-xs font-extrabold ${getRoomBadgeCls(blk.room)}">🚪 ${blk.room}</span>
+                <span class="font-extrabold text-xs text-[#D94E1F]">🕒 ${blk.start} – ${blk.end} IST</span>
+                <span class="text-[11px] font-bold text-slate-500">(${blkBooked} Booked / ${blk.items.length} Slots)</span>
+              </div>
+              <div class="flex items-center gap-2 no-print">
+                <span class="text-[11px] font-bold text-slate-500">Assign Block:</span>
+                <select onchange="assignCoordinatorToSlotIds('${slotIdsCsv}'.split(','), this.value)" class="px-2.5 py-1.5 border rounded-lg text-xs font-extrabold bg-white ${hasBlank ? 'border-amber-400 text-amber-900' : 'border-slate-300'}">
+                  <option value="__BLANK__" ${blockMemId === '' ? 'selected' : ''}>-- Blank --</option>
+                  ${blockMemId === '__MIXED__' ? '<option value="__MIXED__" selected>Mixed Coordinators</option>' : ''}
+                  ${activeCoords.map(m => `<option value="${m.memberId}" ${blockMemId === m.memberId ? 'selected' : ''}>${m.memberName}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left bg-white">
+                <thead class="text-slate-400 uppercase border-b text-[10px]">
+                  <tr>
+                    <th class="p-2 w-12">Sl #</th>
+                    <th class="p-2 w-28">Time (IST)</th>
+                    <th class="p-2">Research Guide</th>
+                    <th class="p-2">Candidate &amp; Proposal</th>
+                    <th class="p-2 w-56">Assigned Coordinator</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  ${blk.items.map(s => `
+                    <tr ondragover="onDragOverZone(event)" ondragleave="onDragLeaveZone(event)" ondrop="onDropOnMainRow(event, '${s.slotId}')" onclick="if(event.target.tagName!=='SELECT' && event.target.tagName!=='OPTION') onRowTap('${s.slotId}')" class="${s.isBooked ? 'bg-white' : 'bg-emerald-50/30'} ${activeBrushId ? 'cursor-pointer hover:bg-orange-50/60' : ''}">
+                      <td class="p-2 font-extrabold ${s.isBooked ? 'text-[#D94E1F]' : 'text-slate-300'}">${s.serialNo ? '#' + s.serialNo : '—'}</td>
+                      <td class="p-2 font-bold whitespace-nowrap">${s.startTime} – ${s.endTime}</td>
+                      <td class="p-2 font-bold text-slate-800">${s.isBooked ? s.guideName : '<span class="text-emerald-700 font-semibold italic">— Empty / Available Slot —</span>'}</td>
+                      <td class="p-2">${s.isBooked ? `<b>${s.candName}</b> <span class="text-[10px] text-slate-500">(${s.appNo} • ${s.proposalId})</span>${s.topicTitle ? `<div class="text-[10px] text-slate-400 truncate max-w-xs">${s.topicTitle}</div>` : ''}` : '<span class="text-[10px] text-slate-400">Open for booking</span>'}</td>
+                      <td class="p-2">
+                        <select onchange="assignCoordinatorToSlotIds(['${s.slotId}'], this.value)" class="w-full px-2 py-1 border rounded-lg text-xs font-bold ${!s.memberId ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 bg-[#FDFBF7] text-slate-800'}">
+                          <option value="__BLANK__" ${!s.memberId ? 'selected' : ''}>-- Blank --</option>
+                          ${activeCoords.map(m => `<option value="${m.memberId}" ${s.memberId === m.memberId ? 'selected' : ''}>${m.memberName}</option>`).join("")}
+                        </select>
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function saveMainDutiesToSheet() {
+      const { clashes } = computeWorkloadAndClashes();
+      if (clashes.length && !confirm(`Warning: ${clashes.length} time clash(es) detected! Are you sure you want to push anyway?`)) return;
+      const btn = document.getElementById("saveMainBtn");
+      btn.disabled = true; btn.textContent = "⏳ Pushing...";
+      const updates = workingSlots.map(s => ({
+        slotId: s.slotId,
+        memberId: s.memberId || "",
+        memberName: s.memberName || ""
+      }));
+      const r = await apiCall("saveDutyPlannerBulk", { updates });
+      btn.disabled = false; btn.textContent = "💾 Push 21–23 Dec to Portal";
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) {
+        hasUnsaved = false;
+        updateUnsavedUI();
+        loadPlannerData();
+      }
+    }
+
+    // ==================== VIEW 2: 24 DEC — DR. BHARTI BISHT ====================
+    function populateDec24Guides() {
+      const guides = (rawData && rawData.guides) || [];
+      guides.sort((a, b) => a.guideName.localeCompare(b.guideName));
+      const sel = document.getElementById("d24Guide");
+      const bharti = guides.find(g => /bharti|bisht/i.test(g.guideName));
+      sel.innerHTML = guides.map(g =>
+        `<option value="${g.empCode}" ${bharti && g.empCode === bharti.empCode ? 'selected' : ''}>${g.guideName} (${g.candidates.length} candidates)</option>`
+      ).join("");
+    }
+
+    function rebuildDec24Grid() {
+      const startM = toMins(document.getElementById("d24Start")?.value || "09:15");
+      const endM = toMins(document.getElementById("d24End")?.value || "17:00");
+      const skipLunch = !!document.getElementById("d24SkipLunch")?.checked;
+      const oldByStart = {};
+      dec24Slots.forEach(s => oldByStart[s.startTime] = s);
+
+      const arr = [];
+      let cur = startM;
+      while (cur + 10 <= endM) {
+        if (skipLunch && cur >= 750 && cur < 840) { cur += 15; continue; }
+        const st = minsToHM(cur);
+        const en = minsToHM(cur + 10);
+        const prev = oldByStart[st];
+        arr.push({
+          startTime: st,
+          endTime: en,
+          includeInSave: prev ? prev.includeInSave : true,
+          memberId: prev ? prev.memberId : "",
+          memberName: prev ? prev.memberName : "",
+          mapId: prev ? prev.mapId : ""
+        });
+        cur += 15;
+      }
+      dec24Slots = arr;
+      renderAll();
+    }
+
+    function getSelectedDec24Guide() {
+      const emp = document.getElementById("d24Guide")?.value || "";
+      return ((rawData && rawData.guides) || []).find(g => g.empCode === emp) || null;
+    }
+
+    function autoFillGuideCandidates() {
+      const g = getSelectedDec24Guide();
+      if (!g || !g.candidates.length) { showToast("No candidates found for this Guide.", true); return; }
+      dec24Slots.forEach(s => { s.mapId = ""; });
+      const activeSlots = dec24Slots.filter(s => s.includeInSave);
+      g.candidates.forEach((c, idx) => {
+        if (activeSlots[idx]) activeSlots[idx].mapId = c.mapId;
+      });
+      renderAll();
+      showToast(`Auto-filled ${Math.min(g.candidates.length, activeSlots.length)} candidate(s) for ${g.guideName}!`);
+    }
+
+    function clearDec24Assignments() {
+      dec24Slots.forEach(s => { s.memberId = ""; s.memberName = ""; s.mapId = ""; });
+      renderAll();
+    }
+
+    function bulkAssignDec24(scope) {
+      const mId = document.getElementById("d24BulkCoord")?.value || "";
+      const mem = allMembers.find(m => m.memberId === mId);
+      if (!mem) { showToast("Pick a coordinator from the dropdown first.", true); return; }
+      dec24Slots.forEach(s => {
+        const m = toMins(s.startTime);
+        if (scope === "ALL" || (scope === "MORNING" && m < 750) || (scope === "AFTERNOON" && m >= 750)) {
+          s.memberId = mem.memberId;
+          s.memberName = mem.memberName;
+        }
+      });
+      renderAll();
+    }
+
+    function onDec24RowTap(idx) {
+      if (activeCandBrushId) {
+        onDec24CandChange(idx, activeCandBrushId === "__CLEAR_CAND__" ? "" : activeCandBrushId);
+        activeCandBrushId = "";
+        renderDec24CandPool();
+        return;
+      }
+      if (activeBrushId) {
+        onDec24CoordChange(idx, activeBrushId);
+      }
+    }
+
+    function onDec24CoordChange(idx, mId) {
+      const mem = mId && mId !== "__BLANK__" ? allMembers.find(m => m.memberId === mId) : null;
+      dec24Slots[idx].memberId = mem ? mem.memberId : "";
+      dec24Slots[idx].memberName = mem ? mem.memberName : "";
+      renderAll();
+    }
+
+    function onDec24CandChange(idx, mapId) {
+      if (mapId) {
+        dec24Slots.forEach((s, i) => { if (i !== idx && s.mapId === mapId) s.mapId = ""; });
+      }
+      dec24Slots[idx].mapId = mapId;
+      renderAll();
+    }
+
+    function renderDec24CandPool() {
+      const pool = document.getElementById("d24CandPool");
+      if (!pool) return;
+      const g = getSelectedDec24Guide();
+      const cands = g ? g.candidates : [];
+      if (!cands.length) {
+        pool.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">No eligible candidates found for this Guide.</div>`;
+        return;
+      }
+
+      const placedSlotByMap = {};
+      dec24Slots.forEach((s, i) => {
+        if (s.mapId) placedSlotByMap[s.mapId] = `#${i + 1} (${s.startTime})`;
+      });
+
+      pool.innerHTML = cands.map((c, idx) => {
+        const placed = placedSlotByMap[c.mapId];
+        const isAct = activeCandBrushId === c.mapId;
+        return `
+          <div draggable="true" ondragstart="onDragStartCand(event, '${c.mapId}')" onclick="setActiveCandBrush('${c.mapId}')" class="pill-item pill-cand p-2.5 rounded-xl border text-xs ${isAct ? 'bg-purple-700 text-white border-purple-700 active-cand' : (placed ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-white border-purple-200 hover:bg-purple-50 text-slate-800')}">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="font-extrabold">${idx + 1}. ${c.candName}</span>
+              ${placed ? `<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold shrink-0">✓ ${placed}</span>` : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold shrink-0">Unplaced</span>`}
+            </div>
+            <div class="text-[10px] mt-0.5 ${isAct ? 'text-purple-100' : 'text-slate-500'}">${c.appNo} • <b>${c.proposalId}</b> • P${c.prefRank} (${c.mode})</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderDec24Table() {
+      const wrap = document.getElementById("dec24TableWrap");
+      if (!wrap) return;
+      const g = getSelectedDec24Guide();
+      const cands = g ? g.candidates : [];
+      const activeCoords = getActiveCoordinators();
+      const assignedCnt = dec24Slots.filter(s => s.includeInSave && s.mapId).length;
+      const incCnt = dec24Slots.filter(s => s.includeInSave).length;
+      document.getElementById("d24CandidateStats").textContent = `${assignedCnt} / ${cands.length} Candidates Placed • ${incCnt} Slots Active`;
+
+      wrap.innerHTML = `
+        <table class="w-full text-xs text-left bg-white">
+          <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b text-[10px]">
+            <tr>
+              <th class="p-2.5 w-10 text-center">Use</th>
+              <th class="p-2.5 w-12">Slot</th>
+              <th class="p-2.5 w-28">Time (IST)</th>
+              <th class="p-2.5">Candidate (${g ? g.guideName : 'Select Guide'})</th>
+              <th class="p-2.5 w-48">Coordinator on Duty</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            ${dec24Slots.map((s, idx) => `
+              <tr ondragover="onDragOverZone(event)" ondragleave="onDragLeaveZone(event)" ondrop="onDropOnDec24Row(event, ${idx})" onclick="if(!['SELECT','OPTION','INPUT'].includes(event.target.tagName)) onDec24RowTap(${idx})" class="${!s.includeInSave ? 'opacity-40 bg-slate-50' : (s.mapId ? 'bg-purple-50/30' : 'bg-white')} ${(activeBrushId || activeCandBrushId) ? 'cursor-pointer hover:bg-orange-50/50' : ''}">
+                <td class="p-2 text-center"><input type="checkbox" ${s.includeInSave ? 'checked' : ''} onchange="dec24Slots[${idx}].includeInSave=this.checked; renderAll();" class="w-4 h-4 accent-[#7E22CE]" /></td>
+                <td class="p-2 font-extrabold text-purple-700">#${idx + 1}</td>
+                <td class="p-2 font-bold whitespace-nowrap">${s.startTime} – ${s.endTime}</td>
+                <td class="p-2">
+                  <select onchange="onDec24CandChange(${idx}, this.value)" class="w-full px-2 py-1 border rounded-lg text-xs font-semibold bg-white">
+                    <option value="">— Drop / Pick Candidate —</option>
+                    ${cands.map(c => `<option value="${c.mapId}" ${s.mapId === c.mapId ? 'selected' : ''}>${c.candName} (${c.appNo} • ${c.proposalId} • P${c.prefRank})${c.interviewDate ? ' [Now: ' + c.interviewDate + ']' : ''}</option>`).join("")}
+                  </select>
+                </td>
+                <td class="p-2">
+                  <select onchange="onDec24CoordChange(${idx}, this.value)" class="w-full px-2 py-1 border rounded-lg text-xs font-bold ${!s.memberId && s.includeInSave ? 'border-amber-400 bg-amber-50 text-amber-800' : 'border-slate-200 bg-[#FDFBF7]'}">
+                    <option value="__BLANK__" ${!s.memberId ? 'selected' : ''}>-- Drop / Pick --</option>
+                    ${activeCoords.map(m => `<option value="${m.memberId}" ${s.memberId === m.memberId ? 'selected' : ''}>${m.memberName}</option>`).join("")}
+                  </select>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    async function saveDec24ToSheet() {
+      const activePlan = dec24Slots.filter(s => s.includeInSave);
+      if (!activePlan.length) { showToast("Check at least one slot to push for 24-12-2026.", true); return; }
+      const missingCoord = activePlan.filter(s => !s.memberId).length;
+      if (missingCoord && !confirm(`${missingCoord} active slot(s) on 24-12-2026 do not have a Coordinator selected yet. Continue anyway?`)) return;
+
+      const dateIST = document.getElementById("d24Date").value.trim();
+      const roomName = document.getElementById("d24Room").value;
+      const bkCnt = activePlan.filter(s => s.mapId).length;
+      if (!confirm(`Push ${activePlan.length} slot(s) on ${dateIST} (${roomName}) and book ${bkCnt} candidate(s) to the main portal?`)) return;
+
+      const btn = document.getElementById("saveDec24Btn");
+      btn.disabled = true; btn.textContent = "⏳ Pushing 24 Dec...";
+      const r = await apiCall("saveSpecialGuideDay", {
+        dateIST,
+        roomName,
+        slotsPlan: activePlan.map(s => ({
+          startTime: s.startTime,
+          endTime: s.endTime,
+          memberId: s.memberId || currentUser.userId,
+          memberName: s.memberName || currentUser.name,
+          mapId: s.mapId || ""
+        }))
+      });
+      btn.disabled = false; btn.textContent = "💾 Push 24 Dec to Portal";
+      showToast(r.success ? r.message : r.error, !r.success);
+      if (r.success) loadPlannerData();
+    }
+
+    // ==================== VIEW 3: COORDINATOR DUTY COUNTER ====================
+    function renderSummaryTable() {
+      const { stats } = computeWorkloadAndClashes();
+      const rows = Object.values(stats).sort((a, b) => b.slots - a.slots || a.name.localeCompare(b.name));
+      document.getElementById("summaryTableWrap").innerHTML = `
+        <table class="w-full text-xs text-left bg-white border border-[#EFE8DF] rounded-xl overflow-hidden">
+          <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
+            <tr>
+              <th class="p-3">Coordinator Name</th>
+              <th class="p-3">Total Duty Shifts</th>
+              <th class="p-3">Total Hours</th>
+              <th class="p-3">Total Slots (21–24 Dec)</th>
+              <th class="p-3">Booked Interviews</th>
+              <th class="p-3">24 Dec Slots</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            ${rows.map(w => `
+              <tr>
+                <td class="p-3 font-extrabold text-slate-900">${w.name}</td>
+                <td class="p-3 font-extrabold text-[#D94E1F]">${w.shifts}</td>
+                <td class="p-3 font-bold text-sky-700">${(w.mins / 60).toFixed(2)} hrs</td>
+                <td class="p-3 font-bold">${w.slots}</td>
+                <td class="p-3 font-bold text-emerald-700">${w.booked}</td>
+                <td class="p-3 font-bold text-purple-700">${w.dec24Slots || 0}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // ==================== PRINT PDF & EXCEL EXPORT ====================
+    function printDutySheetPDF() {
+      const { stats } = computeWorkloadAndClashes();
+      const statRows = Object.values(stats).sort((a, b) => b.slots - a.slots);
+      const inst = (rawData && rawData.config && rawData.config.INSTITUTION_NAME) || "Kasturba Medical College, Manipal";
+      const batch = (rawData && rawData.config && rawData.config.BATCH_NAME) || "PhD MET 2026-27 Batch 2";
+
+      const htmlDoc = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Duty Charter - ${batch}</title>
+      <style>
+        body{font-family:Arial,sans-serif;color:#1E293B;margin:18px;font-size:9pt}
+        h1{color:#D94E1F;font-size:14pt;margin:0 0 4px}
+        h2{color:#0F172A;font-size:11pt;margin:14px 0 6px;border-bottom:2px solid #D94E1F;padding-bottom:2px}
+        table{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:8.2pt}
+        th{background:#D94E1F;color:#fff;padding:5px 6px;text-align:left;border:1px solid #C84318}
+        td{padding:4px 6px;border:1px solid #D6CFC7;vertical-align:top}
+        tr:nth-child(even) td{background:#FAF7F2}
+        @media print{body{margin:8mm} tr{page-break-inside:avoid}}
+      </style></head><body>
+      <h1>${inst} — Master PhD Interview Duty Sheet</h1>
+      <div style="margin-bottom:10px;font-size:8.5pt;color:#475569"><b>${batch}</b> • Serialized Booked Slots + Empty Slots • Generated: ${new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</div>
+      <h2>1. Coordinator Workload Summary</h2>
+      <table><thead><tr><th>Coordinator</th><th>Total Shifts</th><th>Total Hours</th><th>Total Slots</th><th>Booked Interviews</th></tr></thead>
+      <tbody>${statRows.map(w=>`<tr><td><b>${w.name}</b></td><td><b>${w.shifts}</b></td><td>${(w.mins/60).toFixed(2)} hrs</td><td>${w.slots}</td><td>${w.booked}</td></tr>`).join("")}</tbody></table>
+      <h2>2. Complete Slot-by-Slot Schedule (Date → Room → Time)</h2>
+      <table><thead><tr><th>Sl #</th><th>Date</th><th>Room</th><th>Time (IST)</th><th>Research Guide</th><th>Candidate (App No / Proposal)</th><th>Coordinator</th></tr></thead>
+      <tbody>${workingSlots.map(s=>`<tr><td><b>${s.serialNo ? '#'+s.serialNo : '—'}</b></td><td>${s.date}</td><td>${s.room}</td><td><b>${s.startTime}–${s.endTime}</b></td><td>${s.isBooked ? s.guideName : '<i>Empty</i>'}</td><td>${s.isBooked ? `${s.candName} (${s.appNo} • ${s.proposalId})` : '—'}</td><td><b>${s.memberName || 'UNASSIGNED'}</b></td></tr>`).join("")}</tbody></table>
+      </body></html>`;
+
+      const w = window.open("", "_blank");
+      if (!w) { showToast("Allow pop-ups to Print / Save PDF.", true); return; }
+      w.document.open(); w.document.write(htmlDoc); w.document.close(); w.focus();
+      setTimeout(() => w.print(), 350);
+    }
+
+    function downloadDutyExcel() {
+      const { stats } = computeWorkloadAndClashes();
+      const wb = XLSX.utils.book_new();
+      const mainRows = workingSlots.map(s => ({
+        Serial_No: s.serialNo || "",
+        Date_IST: s.date,
+        Interview_Room: s.room,
+        Start_Time: s.startTime,
+        End_Time: s.endTime,
+        Status: s.isBooked ? "Booked" : "Empty",
+        Research_Guide: s.isBooked ? s.guideName : "",
+        Candidate_Name: s.isBooked ? s.candName : "",
+        Application_No: s.isBooked ? s.appNo : "",
+        Proposal_ID: s.isBooked ? s.proposalId : "",
+        Assigned_Coordinator: s.memberName || ""
+      }));
+      const sumRows = Object.values(stats).map(w => ({
+        Coordinator: w.name,
+        Total_Shifts: w.shifts,
+        Total_Hours: Number((w.mins / 60).toFixed(2)),
+        Total_Slots: w.slots,
+        Booked_Interviews: w.booked,
+        Dec24_Slots: w.dec24Slots || 0
+      }));
+      const g24 = getSelectedDec24Guide();
+      const candByMap = {};
+      ((g24 && g24.candidates) || []).forEach(c => candByMap[c.mapId] = c);
+      const d24Rows = dec24Slots.filter(s => s.includeInSave).map((s, idx) => {
+        const c = s.mapId ? candByMap[s.mapId] : null;
+        return {
+          Slot_No: idx + 1,
+          Date_IST: document.getElementById("d24Date")?.value || "24-12-2026",
+          Interview_Room: document.getElementById("d24Room")?.value || "Interview Room 1",
+          Start_Time: s.startTime,
+          End_Time: s.endTime,
+          Guide: g24 ? g24.guideName : "Dr. Bharti Bisht",
+          Candidate: c ? `${c.candName} (${c.appNo})` : "Empty",
+          Proposal_ID: c ? c.proposalId : "",
+          Coordinator: s.memberName || ""
+        };
+      });
+
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mainRows), "Master_Duty_Sheet");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sumRows), "Coordinator_Counter");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d24Rows), "24_Dec_Dr_Bharti_Bisht");
+      XLSX.writeFile(wb, "KMC_PhD_Master_Duty_Planner_2026.xlsx");
+      showToast("Excel sheet downloaded!");
+    }
+
+    // ==================== AUTO-LOGIN IF ALREADY SIGNED IN AS SUPER ADMIN ====================
+    (function boot() {
+      try {
+        const saved = localStorage.getItem("kmc_user");
+        if (saved) {
+          const u = JSON.parse(saved);
+          if (u && (u.role === "SUPER_ADMIN" || (Array.isArray(u.roles) && u.roles.includes("SUPER_ADMIN")))) {
+            currentUser = { ...u, role: "SUPER_ADMIN" };
+            enterPlanner();
+            return;
+          }
+        }
+      } catch (e) {}
+      document.getElementById("loginGate").classList.remove("hidden-el");
+    })();
+  </script>
+</body>
+</html>
