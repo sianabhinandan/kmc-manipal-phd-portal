@@ -461,7 +461,7 @@
     function computeWorkloadAndClashes() {
       const stats = {};
       getActiveCoordinators().forEach(m => {
-        stats[m.memberId] = { memberId: m.memberId, name: m.memberName, shifts: 0, slots: 0, booked: 0, dec24Slots: 0, dec24Booked: 0, mins: 0 };
+        stats[m.memberId] = { memberId: m.memberId, name: m.memberName, shifts: 0, slots: 0, booked: 0, bookedMins: 0, dec24Slots: 0, dec24Booked: 0, mins: 0 };
       });
 
       const allCombined = [];
@@ -483,11 +483,11 @@
       allCombined.forEach(s => {
         if (!s.memberId) return;
         if (!stats[s.memberId]) {
-          stats[s.memberId] = { memberId: s.memberId, name: s.memberName || s.memberId, shifts: 0, slots: 0, booked: 0, dec24Slots: 0, dec24Booked: 0, mins: 0 };
+          stats[s.memberId] = { memberId: s.memberId, name: s.memberName || s.memberId, shifts: 0, slots: 0, booked: 0, bookedMins: 0, dec24Slots: 0, dec24Booked: 0, mins: 0 };
         }
         stats[s.memberId].slots++;
         stats[s.memberId].mins += 15;
-        if (s.isBooked) stats[s.memberId].booked++;
+        if (s.isBooked) { stats[s.memberId].booked++; stats[s.memberId].bookedMins += 15; }
         if (s.src === "dec24" || s.date === d24Date) {
           stats[s.memberId].dec24Slots++;
           if (s.isBooked) stats[s.memberId].dec24Booked++;
@@ -946,16 +946,16 @@
     // ==================== VIEW 3: COORDINATOR DUTY COUNTER ====================
     function renderSummaryTable() {
       const { stats } = computeWorkloadAndClashes();
-      const rows = Object.values(stats).sort((a, b) => b.slots - a.slots || a.name.localeCompare(b.name));
+      const rows = Object.values(stats).sort((a, b) => b.bookedMins - a.bookedMins || b.slots - a.slots || a.name.localeCompare(b.name));
       document.getElementById("summaryTableWrap").innerHTML = `
         <table class="w-full text-xs text-left bg-white border border-[#EFE8DF] rounded-xl overflow-hidden">
           <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
             <tr>
               <th class="p-3">Coordinator Name</th>
-              <th class="p-3">Total Duty Shifts</th>
-              <th class="p-3">Total Hours</th>
-              <th class="p-3">Total Slots (21–24 Dec)</th>
+              <th class="p-3">Actual Duty Hours (Booked)</th>
               <th class="p-3">Booked Interviews</th>
+              <th class="p-3">Total Hours (All Slots)</th>
+              <th class="p-3">Total Slots (21–24 Dec)</th>
               <th class="p-3">24 Dec Slots</th>
             </tr>
           </thead>
@@ -963,10 +963,10 @@
             ${rows.map(w => `
               <tr>
                 <td class="p-3 font-extrabold text-slate-900">${w.name}</td>
-                <td class="p-3 font-extrabold text-[#D94E1F]">${w.shifts}</td>
+                <td class="p-3 font-extrabold text-[#D94E1F]">${(w.bookedMins / 60).toFixed(2)} hrs</td>
+                <td class="p-3 font-bold text-emerald-700">${w.booked}</td>
                 <td class="p-3 font-bold text-sky-700">${(w.mins / 60).toFixed(2)} hrs</td>
                 <td class="p-3 font-bold">${w.slots}</td>
-                <td class="p-3 font-bold text-emerald-700">${w.booked}</td>
                 <td class="p-3 font-bold text-purple-700">${w.dec24Slots || 0}</td>
               </tr>
             `).join("")}
@@ -996,8 +996,8 @@
       <h1>${inst} — Master PhD Interview Duty Sheet</h1>
       <div style="margin-bottom:10px;font-size:8.5pt;color:#475569"><b>${batch}</b> • Serialized Booked Slots + Empty Slots • Generated: ${new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</div>
       <h2>1. Coordinator Workload Summary</h2>
-      <table><thead><tr><th>Coordinator</th><th>Total Shifts</th><th>Total Hours</th><th>Total Slots</th><th>Booked Interviews</th></tr></thead>
-      <tbody>${statRows.map(w=>`<tr><td><b>${w.name}</b></td><td><b>${w.shifts}</b></td><td>${(w.mins/60).toFixed(2)} hrs</td><td>${w.slots}</td><td>${w.booked}</td></tr>`).join("")}</tbody></table>
+      <table><thead><tr><th>Coordinator</th><th>Actual Duty Hours (Booked)</th><th>Booked Interviews</th><th>Total Hours (All Slots)</th><th>Total Slots</th></tr></thead>
+      <tbody>${statRows.map(w=>`<tr><td><b>${w.name}</b></td><td><b>${(w.bookedMins/60).toFixed(2)} hrs</b></td><td>${w.booked}</td><td>${(w.mins/60).toFixed(2)} hrs</td><td>${w.slots}</td></tr>`).join("")}</tbody></table>
       <h2>2. Complete Slot-by-Slot Schedule (Date → Room → Time)</h2>
       <table><thead><tr><th>Sl #</th><th>Date</th><th>Room</th><th>Time (IST)</th><th>Research Guide</th><th>Candidate (App No / Proposal)</th><th>Coordinator</th></tr></thead>
       <tbody>${workingSlots.map(s=>`<tr><td><b>${s.serialNo ? '#'+s.serialNo : '—'}</b></td><td>${s.date}</td><td>${s.room}</td><td><b>${s.startTime}–${s.endTime}</b></td><td>${s.isBooked ? s.guideName : '<i>Empty</i>'}</td><td>${s.isBooked ? `${s.candName} (${s.appNo} • ${s.proposalId})` : '—'}</td><td><b>${s.memberName || 'UNASSIGNED'}</b></td></tr>`).join("")}</tbody></table>
@@ -1027,10 +1027,10 @@
       }));
       const sumRows = Object.values(stats).map(w => ({
         Coordinator: w.name,
-        Total_Shifts: w.shifts,
-        Total_Hours: Number((w.mins / 60).toFixed(2)),
-        Total_Slots: w.slots,
+        Actual_Duty_Hours_Booked: Number((w.bookedMins / 60).toFixed(2)),
         Booked_Interviews: w.booked,
+        Total_Hours_All_Slots: Number((w.mins / 60).toFixed(2)),
+        Total_Slots: w.slots,
         Dec24_Slots: w.dec24Slots || 0
       }));
       const g24 = getSelectedDec24Guide();
