@@ -118,6 +118,10 @@
             <div id="liveTimeIST" class="text-[10px] font-semibold text-[#D94E1F]">--:--:-- IST</div>
           </div>
 
+          <button id="topRefreshBtn" onclick="manualRefreshClick()" class="px-3 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 text-xs font-extrabold shadow-xs transition" title="Refresh Portal Data">
+            <span>🔄</span><span>Refresh</span>
+          </button>
+
           <button onclick="openFaqsShortcut()" class="px-2.5 h-10 rounded-full bg-amber-50 text-amber-800 hover:bg-amber-100 flex items-center gap-1 text-xs font-bold transition" title="Frequently Asked Questions">
             <span>❓</span><span class="hidden md:inline">FAQs</span>
           </button>
@@ -497,28 +501,20 @@
       }
     }
 
-    // Auto-sync when user returns to the app/tab, wakes phone, or restores from iOS/Android bfcache
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
-        if (currentUser) autoSyncIfStale(15000);
-        else loadPublicBranding();
-      }
-    });
-    window.addEventListener("pageshow", (ev) => {
-      if (ev.persisted || currentUser) {
-        if (currentUser) autoSyncIfStale(5000);
-        else loadPublicBranding();
-      }
-    });
-    window.addEventListener("online", () => {
-      if (currentUser) autoSyncIfStale(5000);
-    });
-    // Gentle background sync every 90 seconds while visible & not typing
+    async function manualRefreshClick() {
+      const btn = document.getElementById("topRefreshBtn");
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span><span>Syncing...</span>'; }
+      await refreshData(false);
+      if (btn) { btn.disabled = false; btn.innerHTML = '<span>🔄</span><span>Refresh</span>'; }
+      showToast("Portal data refreshed!");
+    }
+
+    // Calm background sync every 2 minutes (only when visible and not editing a form/modal)
     setInterval(() => {
       if (document.visibilityState === "visible" && currentUser && !isUserEditingForm()) {
-        autoSyncIfStale(85000);
+        autoSyncIfStale(115000);
       }
-    }, 90000);
+    }, 120000);
 
     function updateNotifUI() {
       const list = appData.notifications || [];
@@ -1041,7 +1037,17 @@
       const pt = (appData.ptCoGuides || []).find(p => String(p.Application_Number).trim() === idStr);
       const pubInfo = (appData.candidatePublications && appData.candidatePublications[idStr]) || null;
       const candPubs = (pubInfo && pubInfo.publications) || [];
-      const apps = (appData.applications || []).filter(a => String(a.Application_Number).trim() === idStr);
+      const defLimit = Number((appData && appData.config && appData.config.DEFAULT_PREF_LIMIT) || 3);
+      const limitByEmp = {};
+      ((appData && appData.guideLimits) || []).forEach(g => {
+        limitByEmp[String(g.Employee_Code || "").trim()] = Number(g.Max_Pref_Order || defLimit);
+      });
+      const apps = (appData.applications || []).filter(a => {
+        if (String(a.Application_Number).trim() !== idStr) return false;
+        const emp = String(a.Guide_Emp_Code || "").trim();
+        const maxAllowed = limitByEmp[emp] !== undefined ? limitByEmp[emp] : defLimit;
+        return Number(a.Preference_Rank || 99) <= maxAllowed;
+      });
       const isPT = String(cand["Mode of PhD"] || (apps[0] && apps[0].Mode) || "").toLowerCase().includes("part");
 
       openModal(`Candidate Profile — ${cand["Applicant Name"] || (apps[0] && apps[0].Candidate_Name) || idStr}`, `
