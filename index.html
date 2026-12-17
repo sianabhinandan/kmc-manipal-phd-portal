@@ -249,7 +249,7 @@
       { group: "Teams Hub, Co-Organizers & Slots", items: [
         ["view_master_schedule", "View Master Booked Interviews Schedule"],
         ["manage_teams_link", "Edit 1 Official Microsoft Teams Hub Link"],
-        ["manage_coorganizers", "Add / Edit Co-Organizers & Breakout Rooms"],
+        ["manage_coorganizers", "Add / Edit Office Staff & Interview Rooms"],
         ["generate_slots", "Use Slot Simulator & Generate/Rebuild Slots"],
         ["book_alter_slots", "Book or Alter Candidate Interview Slots"],
         ["export_office_roster", "Print PDF / Download Word Office Roster"]
@@ -708,21 +708,87 @@
         `;
       }
 
-            // Office roles summary strip
+            // Office roles summary strip + Color-Coded Room Quick-Join & My Duty Shifts
       const evalDone = apps.filter(a => a.Guide_Decision && a.Guide_Decision !== "NOT INTERVIEWED").length;
       const pendingMarks = bookedApps.filter(a => !a.Guide_Decision || a.Guide_Decision === "NOT INTERVIEWED").length;
+      const allSlots = (appData && appData.slots) || [];
+      const roomsList = (appData && appData.memberRooms) || [];
+      const myEmail = String(currentUser.email || "").trim().toLowerCase();
+      const myName = String(currentUser.name || "").trim().toLowerCase();
+      const myRoomRec = roomsList.find(r =>
+        (myEmail && String(r.Email || "").trim().toLowerCase() === myEmail) ||
+        (myName && String(r.Member_Name || "").trim().toLowerCase() === myName)
+      );
+      const myMemId = myRoomRec ? String(myRoomRec.Member_ID) : "";
+
+      // Find this Office Member's assigned shifts (grouped by Date + Room)
+      const myShiftMap = {};
+      allSlots.forEach(s => {
+        const isMine = (myMemId && String(s.Member_ID) === myMemId) || (myName && String(s.Member_Name || "").trim().toLowerCase() === myName);
+        if (!isMine) return;
+        const rName = getRoomShortName(s.Breakout_Room_Name);
+        const k = `${s.Date_IST}|${rName}`;
+        if (!myShiftMap[k]) myShiftMap[k] = { date: s.Date_IST, room: rName, times: [], bookedCnt: 0, totalCnt: 0 };
+        myShiftMap[k].times.push(cleanTimeDisplay(s.Start_Time));
+        myShiftMap[k].totalCnt++;
+        if (String(s.Is_Booked).toUpperCase() === "YES") myShiftMap[k].bookedCnt++;
+      });
+      const myShifts = Object.values(myShiftMap).sort((a, b) => dateTimeSortKey(a.date, a.times[0] || "").localeCompare(dateTimeSortKey(b.date, b.times[0] || "")));
+
+      const quickRoomBtns = ["1", "2", "3"].map(num => {
+        const url = resolveRoomLink(`Interview Room ${num}`);
+        if (!url) return "";
+        const th = getRoomTheme(`Interview Room ${num}`);
+        return `<a href="${url}" target="_blank" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-extrabold text-xs shadow-xs transition ${th.btn}">🎥 JOIN INTERVIEW ROOM ${num} ↗</a>`;
+      }).filter(Boolean).join("");
+
       return `
-        <div class="card-warm p-5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-[#4F46E5]">
-          <div>
-            <div class="text-xs font-extrabold text-[#4F46E5] uppercase tracking-wider">📅 Master Interview Schedule &amp; Follow-Up</div>
-            <div class="text-xs text-slate-600 mt-0.5"><b>${bookedApps.length}</b> Booked • <b>${pendingMarks}</b> Awaiting Marks • <b>${evalDone}</b> Evaluated • <b>${apps.length - bookedApps.length}</b> Not Scheduled</div>
+        <div class="card-warm p-5 space-y-4 border-l-4 border-l-[#4F46E5]">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-extrabold text-[#4F46E5] uppercase tracking-wider">📅 Master Interview Schedule &amp; Room Links</div>
+              <div class="text-xs text-slate-600 mt-0.5"><b>${bookedApps.length}</b> Booked • <b>${pendingMarks}</b> Awaiting Marks • <b>${evalDone}</b> Evaluated • <b>${apps.length - bookedApps.length}</b> Not Scheduled</div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="switchTab('slots')" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">📅 Open Master Schedule</button>
+              <button onclick="openPendingBookingsModal()" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">📞 Pending Bookings &amp; Empty Slots</button>
+              <button onclick="switchTab('explorer')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white font-bold text-xs">🔍 Follow-Up Tracker</button>
+              <button onclick="openQuickGuide()" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs border border-sky-200">📖 User Guidelines</button>
+            </div>
           </div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="switchTab('slots')" class="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white font-bold text-xs">📅 Open Master Schedule</button>
-            <button onclick="openPendingBookingsModal()" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white font-bold text-xs">📞 Pending Bookings &amp; Empty Slots</button>
-            <button onclick="switchTab('explorer')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white font-bold text-xs">🔍 Follow-Up Tracker</button>
-            <button onclick="openQuickGuide()" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs border border-sky-200">📖 User Guidelines</button>
-          </div>
+
+          ${quickRoomBtns ? `
+            <div class="pt-3 border-t border-[#EFE8DF] flex flex-wrap items-center gap-2">
+              <span class="text-[11px] font-extrabold text-slate-500 uppercase mr-1">Quick Join:</span>
+              ${quickRoomBtns}
+            </div>` : ''}
+
+          ${myShifts.length ? `
+            <div class="pt-3 border-t border-[#EFE8DF] space-y-2">
+              <div class="text-xs font-extrabold text-slate-700 uppercase">👤 My Assigned Duty Shifts (${myShifts.length})</div>
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${myShifts.map(sh => {
+                  sh.times.sort();
+                  const th = getRoomTheme(sh.room);
+                  const url = resolveRoomLink(sh.room);
+                  return `
+                    <div class="p-3.5 rounded-xl border border-[#EFE8DF] border-l-4 ${th.cardBorder} ${th.cardBg} flex flex-col justify-between gap-2.5">
+                      <div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-extrabold text-xs text-slate-900">📅 ${sh.date}</span>
+                          <span class="px-2 py-0.5 rounded-md border text-[11px] font-extrabold ${th.badge}">🚪 ${sh.room}</span>
+                        </div>
+                        <div class="text-xs font-bold text-slate-700 mt-1">🕒 ${sh.times[0]} – ${sh.times[sh.times.length - 1]} IST</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5"><b>${sh.bookedCnt}</b> Booked / ${sh.totalCnt} Slots</div>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        ${url ? `<a href="${url}" target="_blank" class="flex-1 text-center px-3 py-2 rounded-xl font-extrabold text-xs shadow-xs ${th.btn}">🎥 JOIN ${sh.room.toUpperCase()} ↗</a>` : `<span class="text-[11px] text-slate-400">Link Pending</span>`}
+                        <button onclick="setSchedView('mine'); switchTab('slots');" class="px-2.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-[11px]">📋 List</button>
+                      </div>
+                    </div>`;
+                }).join("")}
+              </div>
+            </div>` : ''}
         </div>
       `;
     }
@@ -771,7 +837,7 @@
               ${String(cfg.PORTAL_STATUS || 'OPEN').toUpperCase() === 'CLOSED' ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-extrabold">🔒 PORTAL SHUT DOWN</span>' : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">● LIVE</span>'}
             </div>
             <h2 class="text-3xl font-extrabold text-slate-900">Welcome, ${currentUser.name}</h2>
-            <p class="text-sm text-slate-500 mt-2">1 Official Microsoft Teams Hub with Breakout Rooms managed by KMC PhD Office Co-Organizers.</p>
+            <p class="text-sm text-slate-500 mt-2">Dedicated Microsoft Teams Interview Rooms (Room 1, 2 &amp; 3) managed by KMC PhD Office.</p>
           </div>
           <div class="flex flex-wrap gap-2.5 max-w-2xl">${actionButtons}</div>
         </div>
@@ -812,7 +878,7 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="card-warm p-5">
             <div class="flex items-center justify-between"><div class="font-extrabold text-slate-800">📢 Interview Guidelines</div><span class="px-2.5 py-1 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">IST</span></div>
-            <p class="text-xs text-slate-500 mt-2 leading-relaxed">Hours: <b>09:15 AM – 12:30 PM</b> & <b>02:00 PM – 04:30 PM</b>. Duration: <b>10 min</b> interview + <b>5 min</b> break via 1 Official Teams Hub + Breakout Rooms.</p>
+            <p class="text-xs text-slate-500 mt-2 leading-relaxed">Hours: <b>09:15 AM – 12:30 PM</b> & <b>02:00 PM – 04:30 PM</b>. Duration: <b>10 min</b> interview + <b>5 min</b> break via dedicated Microsoft Teams Interview Rooms (Room 1, 2 &amp; 3).</p>
           </div>
           <div class="card-warm p-5">
             <div class="flex items-center justify-between"><div class="font-extrabold text-slate-800">🎓 Scoring Formula</div><span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">100 Marks</span></div>
@@ -1194,8 +1260,8 @@
         <div class="card-warm p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 class="text-lg font-extrabold text-slate-800">2. Co-Organizers & Breakout Rooms (${rooms.length})</h3>
-              <p class="text-xs text-slate-500">All co-organizers use their official Outlook accounts to host Breakout Rooms inside the 1 Official Teams Hub.</p>
+              <h3 class="text-lg font-extrabold text-slate-800">2. Office Members &amp; Interview Rooms (${rooms.length})</h3>
+              <p class="text-xs text-slate-500">All office members use their official Outlook accounts to host Interview Rooms.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <select id="syncCoOrgRole" class="px-2.5 py-2 border rounded-xl text-xs font-bold bg-[#FDFBF7]">
@@ -1210,7 +1276,7 @@
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b">
-                <tr><th class="p-2.5">ID</th><th class="p-2.5">Co-Organizer Name</th><th class="p-2.5">Official Outlook Email</th><th class="p-2.5">Breakout Room</th><th class="p-2.5">Active</th><th class="p-2.5">Save</th></tr>
+                <tr><th class="p-2.5">ID</th><th class="p-2.5">Co-Organizer Name</th><th class="p-2.5">Official Outlook Email</th><th class="p-2.5">Interview Room</th><th class="p-2.5">Active</th><th class="p-2.5">Save</th></tr>
               </thead>
               <tbody class="divide-y">
                 ${rooms.map(r => `
@@ -1218,7 +1284,7 @@
                     <td class="p-2.5 font-bold">${r.Member_ID}</td>
                     <td class="p-2.5"><input id="mName_${r.Member_ID}" value="${r.Member_Name || ''}" class="border rounded-lg px-2 py-1 w-36" /></td>
                     <td class="p-2.5"><input id="mEmail_${r.Member_ID}" value="${r.Email || ''}" class="border rounded-lg px-2 py-1 w-52" placeholder="name@manipal.edu" /></td>
-                    <td class="p-2.5"><input id="mRoom_${r.Member_ID}" value="${r.Breakout_Room_Name || ''}" class="border rounded-lg px-2 py-1 w-40" placeholder="Breakout Room 1" /></td>
+                    <td class="p-2.5"><input id="mRoom_${r.Member_ID}" value="${formatRoomLabel(r.Breakout_Room_Name || '')}" class="border rounded-lg px-2 py-1 w-40" placeholder="Interview Room 1" /></td>
                     <td class="p-2.5">
                       <select id="mAct_${r.Member_ID}" class="border rounded-lg px-2 py-1 font-bold">
                         <option value="YES" ${String(r.Active).toUpperCase()==='YES'?'selected':''}>YES</option>
@@ -1278,7 +1344,7 @@
               <div class="grid grid-cols-3 gap-2">
                 <div><label class="text-[10px] font-bold text-slate-500">Start (HH:MM)</label><input id="simMorningStart" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().morningStart}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
                 <div><label class="text-[10px] font-bold text-slate-500">End (HH:MM)</label><input id="simMorningEnd" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().morningEnd}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
-                <div><label class="text-[10px] font-bold text-slate-500">Breakout Rooms</label><input id="simMorningCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().morningCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">Interview Rooms</label><input id="simMorningCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().morningCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
               </div>
             </div>
 
@@ -1291,7 +1357,7 @@
               <div class="grid grid-cols-3 gap-2">
                 <div><label class="text-[10px] font-bold text-slate-500">Start (HH:MM)</label><input id="simAfternoonStart" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().afternoonStart}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
                 <div><label class="text-[10px] font-bold text-slate-500">End (HH:MM)</label><input id="simAfternoonEnd" oninput="updateSlotPreview()" type="time" value="${getSlotConfig().afternoonEnd}" class="w-full px-2 py-1.5 border rounded-lg font-semibold mt-0.5 bg-white" /></div>
-                <div><label class="text-[10px] font-bold text-slate-500">Breakout Rooms</label><input id="simAfternoonCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().afternoonCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
+                <div><label class="text-[10px] font-bold text-slate-500">Interview Rooms</label><input id="simAfternoonCount" oninput="updateSlotPreview()" type="number" min="0" max="15" value="${getSlotConfig().afternoonCount}" class="w-full px-2 py-1.5 border rounded-lg font-bold mt-0.5 bg-white" /></div>
               </div>
             </div>
           </div>
@@ -1332,13 +1398,13 @@
         <div class="card-warm p-6 space-y-3 border-l-4 border-l-[#0F766E]">
           <div>
             <h3 class="text-lg font-extrabold text-slate-800">➕ Quick Add Extra / Makeup Manual Slot(s)</h3>
-            <p class="text-xs text-slate-500">Need to open an afternoon or extra-day slot for a Guide who missed their interview? Pick a Date, Time window, Breakout Room, and Office Member directly without touching the simulator.</p>
+            <p class="text-xs text-slate-500">Need to open an afternoon or extra-day slot for a Guide who missed their interview? Pick a Date, Time window, Interview Room, and Office Member directly without touching the simulator.</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs items-end">
             <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Date (dd-mm-yyyy)</label><input id="manDate" value="23-12-2026" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
             <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Start (HH:MM)</label><input id="manStart" type="time" value="16:30" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
             <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">End (HH:MM)</label><input id="manEnd" type="time" value="17:00" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
-            <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Breakout Room</label><input id="manRoom" value="Breakout Room 1" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
+            <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Interview Room</label><input id="manRoom" value="Interview Room 1" class="w-full px-2.5 py-2 border rounded-xl font-semibold" /></div>
             <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Assign Office Member</label>
               <select id="manMem" class="w-full px-2.5 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
                 ${rooms.filter(r => String(r.Active).toUpperCase() === 'YES').map(r => `<option value="${r.Member_ID}">${r.Member_Name}</option>`).join("")}
@@ -1439,9 +1505,9 @@
         });
         const gArr = Object.values(grouped);
         bodyHtml = gArr.length ? `<div class="space-y-4">${gArr.map(g => `
-          <div class="border border-[#EFE8DF] rounded-xl overflow-hidden">
-            <div class="bg-[#FDFBF7] px-4 py-2.5 border-b border-[#EFE8DF] flex flex-wrap items-center justify-between gap-2">
-              <div class="font-extrabold text-sm text-slate-800">📅 ${g.date} — <span class="text-[#D94E1F]">🚪 ${formatRoomLabel(g.room)}</span></div>
+          <div class="border border-[#EFE8DF] border-l-4 ${getRoomTheme(g.room).cardBorder} rounded-xl overflow-hidden">
+            <div class="${getRoomTheme(g.room).cardBg} px-4 py-2.5 border-b border-[#EFE8DF] flex flex-wrap items-center justify-between gap-2">
+              <div class="font-extrabold text-sm text-slate-800 flex items-center gap-2"><span>📅 ${g.date}</span> <span class="px-2.5 py-0.5 rounded-lg border text-xs font-extrabold ${getRoomTheme(g.room).badge}">🚪 ${formatRoomLabel(g.room)}</span></div>
               <div class="flex items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full bg-[#FFF0E6] text-[#D94E1F] text-xs font-bold">${g.items.length} Interview(s)</span>
                 ${resolveRoomLink(g.room) ? `<a href="${resolveRoomLink(g.room)}" target="_blank" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold shadow-xs ${getRoomTheme(g.room).btn}">🎥 JOIN ${getRoomShortName(g.room).toUpperCase()} ↗</a>` : ''}
@@ -1494,7 +1560,7 @@
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
               <h3 class="text-lg font-extrabold text-slate-800">4. Master Interview Schedule (${list.length} Shown / ${bookedSlots.length} Total Booked)</h3>
-              <p class="text-xs text-slate-500">Viewable by all Office Members: filter by Day, Breakout Room, or switch to <b>My Allotted Interviews</b>.</p>
+              <p class="text-xs text-slate-500">Viewable by all Office Members: filter by Day, Interview Room, or switch to <b>My Allotted Interviews</b>.</p>
             </div>
             <div class="flex flex-wrap gap-1.5">
               <button onclick="setSchedView('dayRoom')" class="pill-tab border ${schedViewMode==='dayRoom'?'active border-[#D94E1F]':'border-slate-200'}">🗓️ Day &amp; Room Wise</button>
@@ -1510,7 +1576,7 @@
               ${dates.map(d => `<option value="${d}" ${schedFilterDate===d?'selected':''}>📅 ${d}</option>`).join("")}
             </select>
             <select onchange="setSchedFilter('room', this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
-              <option value="ALL">All Breakout Rooms (${roomNames.length})</option>
+              <option value="ALL">All Interview Rooms (${roomNames.length})</option>
               ${roomNames.map(r => `<option value="${r}" ${schedFilterRoom===r?'selected':''}>🚪 ${formatRoomLabel(r)}</option>`).join("")}
             </select>
             <select onchange="setSchedFilter('member', this.value)" class="px-3 py-2 border rounded-xl font-semibold bg-[#FDFBF7]">
@@ -2790,7 +2856,7 @@
               </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left bg-white">
-                  <thead class="text-slate-400 uppercase border-b"><tr><th class="p-2">Session</th><th class="p-2">Shift Window (IST)</th><th class="p-2">Assigned Office Members &amp; Breakout Rooms</th><th class="p-2">Slots</th></tr></thead>
+                  <thead class="text-slate-400 uppercase border-b"><tr><th class="p-2">Session</th><th class="p-2">Shift Window (IST)</th><th class="p-2">Assigned Office Members &amp; Interview Rooms</th><th class="p-2">Slots</th></tr></thead>
                   <tbody class="divide-y">
                     ${d.shiftBlocks.map((sb, sbIdx) => {
                       const roomCnt = sb.blockLabel === "Morning" ? sim.sc.morningCount : sim.sc.afternoonCount;
@@ -2805,7 +2871,7 @@
                         }
                         assignHtml = selects.join("");
                       } else {
-                        assignHtml = sb.assignments.length ? sb.assignments.map(a => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#D94E1F] font-semibold">${a.member.Member_Name} (${a.room.replace('Breakout ','')})</span>`).join("") : '<span class="text-slate-400 italic">No staff left under Max Shifts/Day cap</span>';
+                        assignHtml = sb.assignments.length ? sb.assignments.map(a => { const th = getRoomTheme(a.room); return `<span class="inline-block mr-1 mb-1 px-2.5 py-0.5 rounded-md border font-bold ${th.badge}">${a.member.Member_Name} (${formatRoomLabel(a.room).replace('Interview ','')})</span>`; }).join("") : '<span class="text-slate-400 italic">No staff left under Max Shifts/Day cap</span>';
                       }
                       return `<tr>
                         <td class="p-2 font-bold text-slate-600">${sb.blockLabel}</td>
@@ -2893,7 +2959,7 @@
 
   <h2>1. Day-by-Day Hourly Shift Roster</h2>
   <table>
-    <thead><tr><th>Date (IST)</th><th>Session</th><th>Shift Window</th><th>Assigned Office Members &amp; Breakout Rooms</th></tr></thead>
+    <thead><tr><th>Date (IST)</th><th>Session</th><th>Shift Window</th><th>Assigned Office Members &amp; Interview Rooms</th></tr></thead>
     <tbody>
       ${sim.days.map(d => d.shiftBlocks.map(sb => `
         <tr>
@@ -2916,7 +2982,7 @@
 
   <h2>3. Complete Time-Slot Timetable by Member &amp; Date (${detailRows.length} Slots)</h2>
   <table>
-    <thead><tr><th>Date (IST)</th><th>Session</th><th>Time Slot</th><th>Co-Organizer Name</th><th>Breakout Room</th><th>Booking Status</th></tr></thead>
+    <thead><tr><th>Date (IST)</th><th>Session</th><th>Time Slot</th><th>Co-Organizer Name</th><th>Interview Room</th><th>Booking Status</th></tr></thead>
     <tbody>
       ${detailRows.map(r => `<tr><td>${r.date}</td><td>${r.block}</td><td><b>${r.time}</b></td><td><b>${r.member}</b></td><td>${r.room}</td><td>${r.status}</td></tr>`).join("")}
     </tbody>
@@ -3005,7 +3071,7 @@
               </select>
             </div>
             <div>
-              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Breakout Room</label>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Interview Room</label>
               <select id="rfRoom" onchange="updateRosterPreviewTable()" class="w-full px-2 py-1.5 border rounded-lg font-semibold bg-white">
                 <option value="ALL">All Rooms (${rooms.length})</option>
                 ${rooms.map(v => `<option value="${v}">${v}</option>`).join("")}
@@ -3097,7 +3163,7 @@
                 <th class="p-2.5">Date (IST)</th>
                 <th class="p-2.5">Time Slot</th>
                 <th class="p-2.5">Office Member</th>
-                <th class="p-2.5">Breakout Room</th>
+                <th class="p-2.5">Interview Room</th>
                 <th class="p-2.5">Research Guide</th>
                 <th class="p-2.5">Candidate</th>
                 <th class="p-2.5">Status</th>
@@ -3153,7 +3219,7 @@
   <table>
     <thead>
       <tr>
-        <th>Date (IST)</th><th>Time Slot</th><th>Office Member</th><th>Breakout Room</th><th>Research Guide</th><th>Candidate</th><th>Proposal ID</th><th>Status</th>
+        <th>Date (IST)</th><th>Time Slot</th><th>Office Member</th><th>Interview Room</th><th>Research Guide</th><th>Candidate</th><th>Proposal ID</th><th>Status</th>
       </tr>
     </thead>
     <tbody>
@@ -3452,8 +3518,8 @@
         ];
       } else if (role === "COORDINATOR" || role === "OBSERVER") {
         steps = [
-          ["1. Check Master Schedule", "Open <b>Schedule</b> and switch to <b>Day &amp; Room Wise</b> or <b>My Allotted</b> to see your assigned Breakout Room and time slots."],
-          ["2. Join Official Teams Hub", "Join the 1 Official Teams Hub 15 mins early, admit scheduled candidates from the Lobby into your Breakout Room, and record each interview."],
+          ["1. Check Master Schedule", "Open <b>Schedule</b> and switch to <b>Day &amp; Room Wise</b> or <b>My Allotted</b> to see your assigned Interview Room, color-coded Join button, and clickable phone numbers."],
+          ["2. Join Your Interview Room", "Click your color-coded <b>JOIN INTERVIEW ROOM 1 / 2 / 3</b> button 10 mins early, admit scheduled candidates from the Lobby, and record each interview."],
           ["3. Verify Docs &amp; Queries", "If enabled for your account, verify uploaded candidate documents in <b>Allotments &amp; Docs</b> and resolve queries."]
         ];
       } else if (role === "GUIDE") {
@@ -3467,13 +3533,13 @@
         steps = [
           ["1. Complete Profile &amp; Publications", "Open <b>Profile</b>, update your details, and optionally sync your publications using your Scopus or ORCID ID."],
           ["2. Upload Mandatory Documents", "Open <b>Upload Documents</b> and upload CV, Scorecard, and PG Degree before <b>17/12/2026</b> (Part-Time candidates upload official NOC &amp; Co-Guide annexures before <b>20/12/2026</b>)."],
-          ["3. Join Interview", "Check <b>My Interviews</b> for your Date, Time (IST), and Breakout Room. Click <b>Join Official Teams Hub</b> 5 mins early using your Original Full Name and wait in the Lobby."],
+          ["3. Join Interview", "Check <b>My Interviews</b> for your Date, Time (IST), and Interview Room. Click your color-coded <b>JOIN INTERVIEW ROOM</b> button 5 mins early using your Original Full Name and wait in the Lobby."],
           ["4. Interview Results", "Selection results are <b>not</b> shown on the portal. Selected candidates will be informed directly via an official email from the PhD Office, KMC Manipal."]
         ];
       }
       openModal(`📖 User Guidelines — ${role.replace("_", " ")}`, `
         <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 mb-3">
-          <b>🎥 Microsoft Teams Naming Rule:</b> Rename your Teams display name to your <b>Original Full Name</b> before joining so PhD Office can move you into the correct Breakout Room.<br/>
+          <b>🎥 Microsoft Teams Naming Rule:</b> Rename your Teams display name to your <b>Original Full Name</b> before joining so PhD Office can admit you from the Lobby into your Interview Room.<br/>
           <b>📅 Interview Dates:</b> 21/12/2026, 22/12/2026 &amp; 23/12/2026 (IST).
         </div>
         <div class="space-y-2.5 text-xs">
@@ -4109,7 +4175,7 @@
           start: cleanTimeDisplay(s.Start_Time),
           end: cleanTimeDisplay(s.End_Time),
           time: `${cleanTimeDisplay(s.Start_Time)} – ${cleanTimeDisplay(s.End_Time)}`,
-          room: s.Breakout_Room_Name || "Room",
+          room: formatRoomLabel(s.Breakout_Room_Name || "Interview Room"),
           member: s.Member_Name || ""
         }))
         .sort((a, b) => (dateTimeSortKey(a.date, a.start) + " " + a.room).localeCompare(dateTimeSortKey(b.date, b.start) + " " + b.room));
@@ -4206,7 +4272,7 @@
               <div class="overflow-x-auto border border-emerald-200 rounded-xl">
                 <table class="w-full text-xs text-left bg-white">
                   <thead class="bg-emerald-50/70 text-emerald-900 uppercase border-b">
-                    <tr><th class="p-2.5">Date (IST)</th><th class="p-2.5">Breakout Room</th><th class="p-2.5">Free Count</th><th class="p-2.5">Available Start Times (IST)</th></tr>
+                    <tr><th class="p-2.5">Date (IST)</th><th class="p-2.5">Interview Room</th><th class="p-2.5">Free Count</th><th class="p-2.5">Available Start Times (IST)</th></tr>
                   </thead>
                   <tbody class="divide-y">
                     ${freeSummary.map(fs => `
@@ -4285,7 +4351,7 @@
   <table>
     <thead>
       <tr>
-        <th class="th-green">Date (IST)</th><th class="th-green">Breakout Room</th><th class="th-green">Free Slots</th><th class="th-green">Available Start Times (IST)</th>
+        <th class="th-green">Date (IST)</th><th class="th-green">Interview Room</th><th class="th-green">Free Slots</th><th class="th-green">Available Start Times (IST)</th>
       </tr>
     </thead>
     <tbody>
