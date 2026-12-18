@@ -72,6 +72,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <button onclick="loadPlannerData()" class="btn bg-emerald-600 text-white">🔄 Reload Sheet</button>
           <button onclick="saveMainDutiesToSheet()" id="saveMainBtn" class="btn bg-[#D94E1F] text-white">💾 Push 21–23 Dec to Portal</button>
+          <button onclick="printMemberWisePDF()" class="btn bg-[#7E22CE] text-white">👤 Member-Wise PDF</button>
           <button onclick="printDutySheetPDF()" class="btn bg-[#0369A1] text-white">🖨️ Print / PDF</button>
           <button onclick="downloadDutyExcel()" class="btn bg-[#0F766E] text-white">📊 Excel (.xlsx)</button>
           <a href="/" class="btn bg-slate-200 text-slate-800">← Portal</a>
@@ -220,7 +221,10 @@
               <h2 class="text-lg font-extrabold text-slate-900">📊 Live Coordinator Duty Counter (21–23 Dec + 24 Dec Combined)</h2>
               <p class="text-xs text-slate-500">Updates instantly as you assign or drag duties in either tab. Unavailable coordinators simply stay at 0.</p>
             </div>
-            <button onclick="printDutySheetPDF()" class="btn bg-[#0369A1] text-white">🖨️ Print Full Charter + Counter</button>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="printMemberWisePDF()" class="btn bg-[#7E22CE] text-white">👤 Print Member-Wise Duties (All in 1 PDF)</button>
+              <button onclick="printDutySheetPDF()" class="btn bg-[#0369A1] text-white">🖨️ Print Full Charter + Counter</button>
+            </div>
           </div>
           <div id="summaryTableWrap" class="overflow-x-auto"></div>
         </div>
@@ -976,6 +980,177 @@
     }
 
     // ==================== PRINT PDF & EXCEL EXPORT ====================
+    function stripPrefix(name) {
+      return String(name || "").replace(/^\s*(?:dr\.?|prof\.?|mr\.?|mrs\.?|ms\.?|miss\.?)\s+/i, "").trim().toLowerCase();
+    }
+
+    function printMemberWisePDF() {
+      const inst = (rawData && rawData.config && rawData.config.INSTITUTION_NAME) || "Kasturba Medical College, Manipal";
+      const batch = (rawData && rawData.config && rawData.config.BATCH_NAME) || "PhD MET 2026-27 Batch 2";
+
+      // Combine 21-23 Dec slots + 24 Dec slots (if 24 Dec is not already pushed to workingSlots)
+      const combined = workingSlots.map(s => ({
+        date: s.date,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        room: s.room,
+        memberId: s.memberId,
+        memberName: s.memberName,
+        isBooked: !!s.isBooked,
+        guideName: s.isBooked ? (s.guideName || "") : "",
+        candName: s.isBooked ? (s.candName || "") : "",
+        appNo: s.isBooked ? (s.appNo || "") : "",
+        proposalId: s.isBooked ? (s.proposalId || "") : ""
+      }));
+
+      const d24Date = (document.getElementById("d24Date")?.value || "24-12-2026").trim();
+      const d24Room = formatRoomLabel(document.getElementById("d24Room")?.value || "Interview Room 1");
+      const mainHasD24 = workingSlots.some(s => s.date === d24Date);
+      if (!mainHasD24) {
+        const g24 = getSelectedDec24Guide();
+        const candByMap = {};
+        ((g24 && g24.candidates) || []).forEach(c => { candByMap[c.mapId] = c; });
+        dec24Slots.forEach(s => {
+          if (!s.includeInSave || !s.memberId) return;
+          const c = s.mapId ? candByMap[s.mapId] : null;
+          combined.push({
+            date: d24Date,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            room: d24Room,
+            memberId: s.memberId,
+            memberName: s.memberName,
+            isBooked: !!c,
+            guideName: c ? (g24 ? g24.guideName : "Dr. Bharti Bisht") : "",
+            candName: c ? (c.candName || "") : "",
+            appNo: c ? (c.appNo || "") : "",
+            proposalId: c ? (c.proposalId || "") : ""
+          });
+        });
+      }
+
+      // Group by Coordinator
+      const byMember = {};
+      combined.forEach(s => {
+        if (!s.memberId && !s.memberName) return;
+        const key = s.memberId || s.memberName;
+        if (!byMember[key]) {
+          byMember[key] = { name: s.memberName || s.memberId, items: [], booked: 0, bookedMins: 0, totalMins: 0 };
+        }
+        byMember[key].items.push(s);
+        byMember[key].totalMins += 15;
+        if (s.isBooked) {
+          byMember[key].booked++;
+          byMember[key].bookedMins += 15;
+        }
+      });
+
+      const membersArr = Object.values(byMember).sort((a, b) => stripPrefix(a.name).localeCompare(stripPrefix(b.name)));
+      if (!membersArr.length) {
+        showToast("No coordinator duties assigned yet.", true);
+        return;
+      }
+
+      // Sort each coordinator's duties strictly Date (ascending) -> Time (ascending) -> Room
+      membersArr.forEach(m => {
+        m.items.sort((a, b) => {
+          const da = dateSortKey(a.date), db = dateSortKey(b.date);
+          if (da !== db) return da.localeCompare(db);
+          const ta = toMins(a.startTime), tb = toMins(b.startTime);
+          if (ta !== tb) return ta - tb;
+          return String(a.room || "").localeCompare(String(b.room || ""));
+        });
+
+        // Build compact contiguous Date + Room shift windows for quick overview
+        const byDateRoom = {};
+        m.items.forEach(it => {
+          const k = `${it.date}|${it.room}`;
+          if (!byDateRoom[k]) byDateRoom[k] = [];
+          byDateRoom[k].push(it);
+        });
+        m.shiftSummary = [];
+        Object.values(byDateRoom).forEach(arr => {
+          arr.sort((a, b) => toMins(a.startTime) - toMins(b.startTime));
+          let cur = null;
+          arr.forEach(it => {
+            const stM = toMins(it.startTime);
+            if (!cur || (stM - cur.lastEndM) > 35) {
+              cur = { date: it.date, room: it.room, start: it.startTime, end: it.endTime, lastEndM: toMins(it.endTime), booked: it.isBooked ? 1 : 0, total: 1 };
+              m.shiftSummary.push(cur);
+            } else {
+              cur.end = it.endTime;
+              cur.lastEndM = toMins(it.endTime);
+              cur.total++;
+              if (it.isBooked) cur.booked++;
+            }
+          });
+        });
+        m.shiftSummary.sort((a, b) => dateSortKey(a.date).localeCompare(dateSortKey(b.date)) || toMins(a.start) - toMins(b.start));
+      });
+
+      const htmlDoc = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Member-Wise Duty Schedule - ${batch}</title>
+      <style>
+        body{font-family:Arial,Helvetica,sans-serif;color:#1E293B;margin:16px;font-size:9pt}
+        h1{color:#D94E1F;font-size:14pt;margin:0 0 3px}
+        .sub{font-size:8.5pt;color:#475569;margin-bottom:12px}
+        .mem-card{border:1.5px solid #CBD5E1;border-radius:8px;margin-bottom:16px;overflow:hidden;page-break-inside:avoid}
+        .mem-hdr{background:#FFF5EE;border-bottom:2px solid #D94E1F;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+        .mem-name{font-size:11pt;font-weight:bold;color:#0F172A}
+        .mem-meta{font-size:8.2pt;font-weight:bold;color:#D94E1F}
+        .shifts-bar{background:#F8FAFC;padding:6px 12px;border-bottom:1px solid #E2E8F0;font-size:8pt;color:#334155}
+        .shift-pill{display:inline-block;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:4px;padding:2px 6px;margin:2px 4px 2px 0;font-weight:bold}
+        table{width:100%;border-collapse:collapse;font-size:8.2pt}
+        th{background:#D94E1F;color:#fff;padding:5px 7px;text-align:left;border:1px solid #C84318}
+        td{padding:4px 7px;border:1px solid #E2E8F0;vertical-align:top}
+        tr:nth-child(even) td{background:#FAF7F2}
+        .sum-tbl{margin-bottom:16px}
+        .empty-txt{color:#047857;font-style:italic}
+        @media print{body{margin:8mm} .mem-card{page-break-inside:avoid} tr{page-break-inside:avoid}}
+      </style></head><body>
+      <h1>${inst} — Coordinator-Wise PhD Interview Duties</h1>
+      <div class="sub"><b>${batch}</b> &nbsp;|&nbsp; All Coordinators Grouped Individually (Date-Wise Ascending) &nbsp;|&nbsp; Generated: ${new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</div>
+
+      <table class="sum-tbl">
+        <thead><tr><th>Coordinator Name</th><th>Actual Duty Hours (Booked)</th><th>Booked Interviews</th><th>Total Hours (All Slots)</th><th>Total Slots</th></tr></thead>
+        <tbody>
+          ${membersArr.map(m => `<tr><td><b>${m.name}</b></td><td><b>${(m.bookedMins / 60).toFixed(2)} hrs</b></td><td>${m.booked}</td><td>${(m.totalMins / 60).toFixed(2)} hrs</td><td>${m.items.length}</td></tr>`).join("")}
+        </tbody>
+      </table>
+
+      ${membersArr.map((m, idx) => `
+        <div class="mem-card">
+          <div class="mem-hdr">
+            <div class="mem-name">${idx + 1}. ${m.name}</div>
+            <div class="mem-meta">Actual Booked: ${(m.bookedMins / 60).toFixed(2)} hrs (${m.booked} interviews) &nbsp;|&nbsp; Total Assigned: ${(m.totalMins / 60).toFixed(2)} hrs (${m.items.length} slots)</div>
+          </div>
+          <div class="shifts-bar">
+            <b>Duty Windows (Date-Wise):</b>
+            ${m.shiftSummary.map(sh => `<span class="shift-pill">📅 ${sh.date} • ${sh.start}–${sh.end} IST • ${sh.room} (${sh.booked}/${sh.total} booked)</span>`).join("")}
+          </div>
+          <table>
+            <thead><tr><th style="width:82px">Date (IST)</th><th style="width:92px">Time (IST)</th><th style="width:110px">Interview Room</th><th>Research Guide</th><th>Candidate (App No / Proposal ID)</th></tr></thead>
+            <tbody>
+              ${m.items.map(s => `
+                <tr>
+                  <td><b>${s.date}</b></td>
+                  <td><b>${s.startTime}–${s.endTime}</b></td>
+                  <td>${s.room}</td>
+                  <td>${s.isBooked ? `<b>${s.guideName}</b>` : '<span class="empty-txt">Empty / Available Slot</span>'}</td>
+                  <td>${s.isBooked ? `${s.candName} (${s.appNo} • <b>${s.proposalId}</b>)` : '—'}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `).join("")}
+      </body></html>`;
+
+      const w = window.open("", "_blank");
+      if (!w) { showToast("Allow pop-ups to Print / Save PDF.", true); return; }
+      w.document.open(); w.document.write(htmlDoc); w.document.close(); w.focus();
+      setTimeout(() => w.print(), 350);
+    }
+
     function printDutySheetPDF() {
       const { stats } = computeWorkloadAndClashes();
       const statRows = Object.values(stats).sort((a, b) => b.slots - a.slots);
