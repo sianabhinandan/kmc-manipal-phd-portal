@@ -811,6 +811,7 @@
         if (can("view_allotments") || can("verify_candidate_docs")) btns.push(`<button onclick="switchTab('allotments')" class="btn-pill bg-[#BE123C]">⚠️ Allotments & Docs (${conflicts})</button>`);
         if (can("view_user_credentials")) btns.push(`<button onclick="switchTab('users')" class="btn-pill bg-[#334155]">🔑 Manage User Powers</button>`);
         if (currentUser.role === "SUPER_ADMIN") btns.push(`<a href="/duty-planner.html" target="_blank" class="btn-pill bg-[#0F766E]">🎛️ Open Duty Planner ↗</a>`);
+        if (currentUser.role === "SUPER_ADMIN" || currentUser.role === "ADMIN" || String(cfg.CHECKLIST_ACCESS_MODE || "ADMIN_ONLY").toUpperCase() === "ALL_COORDINATORS") btns.push(`<a href="/checklist.html" target="_blank" class="btn-pill bg-[#0369A1]">📋 Interview Checklist &amp; Reports ↗</a>`);
         btns.push(`<button onclick="refreshData()" class="btn-pill bg-[#7E22CE]">⚡ Refresh Data</button>`);
         actionButtons = btns.join("");
       } else if (currentUser.role === "GUIDE") {
