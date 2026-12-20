@@ -600,12 +600,19 @@
       date: it.date,
       timeSlot: it.timeSlot,
       room: it.room,
+      teamsLink: it.teamsLink || "",
+      meetingId: it.meetingId || "",
+      passcode: it.passcode || "",
       memberId: it.memberId,
       memberName: it.memberName,
       guideName: it.guideName,
+      guidePhone: it.guidePhone || "",
+      guideEmail: it.guideEmail || "",
       proposalIds: (it.allProposalIds && it.allProposalIds.length ? it.allProposalIds.join(", ") : it.proposalId) || "",
       candidateName: it.candidateName,
       appNo: it.appNo,
+      candidatePhone: it.candidatePhone || "",
+      candidateEmail: it.candidateEmail || "",
       isDualTopic: it.isDualTopic,
       dualTopicReminded: String(saved.Dual_Topic_Reminded || "").toUpperCase() === "YES",
       s1_greet: saved.S1_Greet_Intro || "",
@@ -659,18 +666,49 @@
     const saved = state.entriesById[f.entryId];
     document.getElementById("formContainer").innerHTML = `
       <div class="space-y-5">
-        <!-- HEADER -->
-        <div class="pb-3.5 border-b border-slate-200 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2.5 py-0.5 rounded-lg bg-[#D94E1F] text-white text-[11px] font-extrabold">${esc(f.date)} • ${esc(f.timeSlot)}</span>
-              <span class="px-2.5 py-0.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold">${esc(f.room)}</span>
-              <span class="px-2.5 py-0.5 rounded-lg bg-sky-100 text-sky-900 text-[11px] font-extrabold">Coordinator: ${esc(f.memberName)}</span>
+        <!-- HEADER + JOIN LINK & CONTACTS -->
+        <div class="pb-4 border-b border-slate-200 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg bg-[#D94E1F] text-white text-[11px] font-extrabold">${esc(f.date)} • ${esc(f.timeSlot)}</span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold">${esc(f.room)}</span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-sky-100 text-sky-900 text-[11px] font-extrabold">Coordinator: ${esc(f.memberName)}</span>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900 mt-2">${esc(f.candidateName)} ${f.appNo ? `<span class="text-sm text-slate-500 font-semibold">(${esc(f.appNo)})</span>` : ''}</h2>
+              <div class="text-xs text-slate-600 mt-0.5">Research Guide: <b class="text-slate-900">${esc(f.guideName)}</b> &nbsp;|&nbsp; Proposal ID(s): <b class="text-[#0F766E]">${esc(f.proposalIds || '-')}</b></div>
             </div>
-            <h2 class="text-lg font-extrabold text-slate-900 mt-2">${esc(f.candidateName)} ${f.appNo ? `<span class="text-sm text-slate-500 font-semibold">(${esc(f.appNo)})</span>` : ''}</h2>
-            <div class="text-xs text-slate-600 mt-0.5">Research Guide: <b class="text-slate-900">${esc(f.guideName)}</b> &nbsp;|&nbsp; Proposal ID(s): <b class="text-[#0F766E]">${esc(f.proposalIds || '-')}</b></div>
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              ${f.teamsLink
+                ? `<a href="${esc(f.teamsLink)}" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-extrabold text-xs shadow transition">🎥 Join ${esc(f.room || 'Interview Room')} ↗</a>`
+                : `<span class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 font-bold text-[11px]">Teams Link Pending</span>`}
+              ${saved ? `<div class="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold">✓ Saved: ${esc(saved.Updated_At || '')}</div>` : ''}
+            </div>
           </div>
-          ${saved ? `<div class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl font-bold">✓ Last saved: ${esc(saved.Updated_At || '')}</div>` : ''}
+
+          <!-- QUICK CONTACT & MEETING CREDENTIALS STRIP -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px]">
+            <div class="p-2.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+              <div class="font-extrabold text-slate-500 uppercase text-[10px]">🎓 Candidate Contact</div>
+              <div class="mt-0.5 font-bold text-slate-800">
+                ${f.candidatePhone ? `<a href="tel:${esc(f.candidatePhone)}" class="text-[#0369A1] hover:underline">📞 ${esc(f.candidatePhone)}</a>` : '<span class="text-slate-400">📞 No phone</span>'}
+              </div>
+              ${f.candidateEmail ? `<div class="truncate text-slate-600"><a href="mailto:${esc(f.candidateEmail)}" class="hover:underline">✉️ ${esc(f.candidateEmail)}</a></div>` : ''}
+            </div>
+            <div class="p-2.5 rounded-xl bg-[#FDFBF7] border border-[#EFE8DF]">
+              <div class="font-extrabold text-slate-500 uppercase text-[10px]">👨‍🏫 Guide Contact</div>
+              <div class="mt-0.5 font-bold text-slate-800">
+                ${f.guidePhone ? `<a href="tel:${esc(f.guidePhone)}" class="text-[#0369A1] hover:underline">📞 ${esc(f.guidePhone)}</a>` : '<span class="text-slate-400">📞 No phone</span>'}
+              </div>
+              ${f.guideEmail ? `<div class="truncate text-slate-600"><a href="mailto:${esc(f.guideEmail)}" class="hover:underline">✉️ ${esc(f.guideEmail)}</a></div>` : ''}
+            </div>
+            <div class="p-2.5 rounded-xl bg-indigo-50/50 border border-indigo-200">
+              <div class="font-extrabold text-indigo-800 uppercase text-[10px]">🔑 Teams Room Credentials</div>
+              ${(f.meetingId || f.passcode)
+                ? `<div class="mt-0.5 font-mono text-slate-900">ID: <b class="select-all">${esc(f.meetingId || '-')}</b></div><div class="font-mono text-slate-900">Pass: <b class="select-all">${esc(f.passcode || '-')}</b></div>`
+                : `<div class="mt-0.5 text-slate-500">${f.teamsLink ? 'Use Join button above' : 'Not configured yet'}</div>`}
+            </div>
+          </div>
         </div>
 
         <!-- DUAL-TOPIC BANNER -->
