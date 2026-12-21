@@ -16,15 +16,17 @@
     .pill-alt { background: #FEF3C7 !important; border-color: #D97706 !important; color: #92400E !important; }
     .pill-info { background: #E0F2FE !important; border-color: #0284C7 !important; color: #075985 !important; }
     .slot-item { transition: all 0.15s; cursor: pointer; }
-    .slot-item:hover { background: #FFF7ED; }
-    .slot-active { background: #FFF5EE !important; border-color: #D94E1F !important; box-shadow: 0 0 0 2px rgba(217, 78, 31, 0.15); }
+    .slot-item:hover { filter: brightness(0.98); }
+    .slot-active { box-shadow: 0 0 0 2.5px rgba(217, 78, 31, 0.45) !important; }
+    .slot-done { opacity: 0.72; background: #F0FDF4 !important; border-color: #86EFAC !important; }
+    .slot-done:hover { opacity: 0.95; }
     .hidden-el { display: none !important; }
   </style>
 </head>
 <body class="min-h-screen">
 
   <!-- ======================================================================
-       CONFIGURATION — PASTE YOUR APPS SCRIPT WEB APP URL BELOW
+       CONFIGURATION — LIVE APPS SCRIPT WEB APP URL
        ====================================================================== -->
   <script>
     const PORTAL_CONFIG = {
@@ -36,7 +38,7 @@
   <!-- TOAST -->
   <div id="toast" class="fixed bottom-5 right-5 z-50 hidden-el px-4 py-3 rounded-xl text-white text-xs font-bold shadow-xl max-w-sm"></div>
 
-  <!-- LOGIN VIEW -->
+  <!-- FALLBACK LOGIN VIEW (Shown only if not already logged into Main Portal) -->
   <div id="loginView" class="min-h-screen flex items-center justify-center p-4">
     <div class="card w-full max-w-md p-7 space-y-5 border-t-4 border-t-[#D94E1F]">
       <div class="flex items-center gap-3">
@@ -58,7 +60,7 @@
         </div>
         <button id="loginBtn" type="submit" class="w-full py-2.5 rounded-xl bg-[#D94E1F] hover:bg-[#B93D14] text-white font-extrabold text-sm shadow transition">Sign In to Checklist Portal</button>
       </form>
-      <div class="text-[11px] text-slate-500 text-center">Uses your existing KMC PhD Admissions Portal credentials.</div>
+      <div class="text-[11px] text-slate-500 text-center">Auto-logs in when opened from the main KMC PhD Admissions Portal.</div>
     </div>
   </div>
 
@@ -76,6 +78,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span id="userBadge" class="px-3 py-1 rounded-full bg-[#FFF5EE] border border-[#F5D0B8] text-[#9A3412] text-xs font-bold"></span>
+          <a href="/" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold">🏠 Main Portal</a>
           <button onclick="syncLiveData()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">🔄 Sync Live</button>
           <button onclick="logout()" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold">⏻ Sign Out</button>
         </div>
@@ -89,23 +92,23 @@
         <div class="card p-4 bg-gradient-to-r from-[#FFF7ED] to-white border-l-4 border-l-[#D94E1F] flex flex-wrap items-center justify-between gap-3">
           <div class="space-y-0.5">
             <div class="flex items-center gap-2">
-              <span class="text-xs font-extrabold text-slate-900">🛡️ Super Admin / Admin Controls</span>
+              <span class="text-xs font-extrabold text-slate-900">🛡️ Admin Controls</span>
               <span id="accessModePill" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold"></span>
             </div>
-            <div class="text-[11px] text-slate-600">Test and verify everything first. Toggle access ON whenever you're ready for Coordinators to use this page.</div>
+            <div class="text-[11px] text-slate-600">Verify everything first. Toggle Coordinator access ON when ready to share with the team.</div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button id="toggleAccessBtn" onclick="toggleCoordinatorAccess()" class="px-3.5 py-2 rounded-xl text-white font-extrabold text-xs shadow transition"></button>
-            <button onclick="toggleImgManager()" class="px-3.5 py-2 rounded-xl bg-[#0369A1] hover:bg-[#075985] text-white font-extrabold text-xs shadow transition">🖼️ Portal Instruction Images</button>
+            <button id="imgMgrToggleBtn" onclick="toggleImgManager()" class="hidden-el px-3.5 py-2 rounded-xl bg-[#0369A1] hover:bg-[#075985] text-white font-extrabold text-xs shadow transition">🖼️ Portal Instruction Images (Super Admin)</button>
           </div>
         </div>
 
-        <!-- COLLAPSIBLE PORTAL INSTRUCTION IMAGES MANAGER -->
+        <!-- SUPER ADMIN ONLY: PORTAL INSTRUCTION IMAGES MANAGER -->
         <div id="imgManagerPanel" class="hidden-el card p-5 space-y-4 border-2 border-sky-200 bg-sky-50/30">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 class="text-sm font-extrabold text-slate-900">🖼️ Display Instruction Images Individually in the Main Portal</h2>
-              <p class="text-xs text-slate-600 mt-0.5">Upload your Quick Guide infographic for <b>Guides</b>, <b>Candidates</b>, or <b>Coordinators</b>. It uploads to Google Drive and immediately displays inside that role's <b>Overview Instructions</b> box on the live portal — keeping all your existing text instructions intact.</p>
+              <h2 class="text-sm font-extrabold text-slate-900">🖼️ Display Instruction Images Individually in the Main Portal (Super Admin Only)</h2>
+              <p class="text-xs text-slate-600 mt-0.5">Upload your Quick Guide infographic for <b>Guides</b>, <b>Candidates</b>, or <b>Coordinators</b>. Everyone in that role sees it on their main portal Overview card, while upload/remove power is strictly restricted to Super Admin.</p>
             </div>
             <button onclick="toggleImgManager()" class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">✕ Hide</button>
           </div>
@@ -113,17 +116,22 @@
         </div>
       </div>
 
-      <!-- SUMMARY + EXPORT + FILTER BAR -->
+      <!-- SUMMARY + MY DUTIES TOGGLE + EXPORT + FILTER BAR -->
       <div class="card p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-3">
-            <div class="text-sm font-extrabold text-slate-900">📋 Checklist Progress: <span id="progressText" class="text-[#0F766E]">0 / 0</span></div>
-            <div class="w-40 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div class="text-sm font-extrabold text-slate-900">✅ Interviews Done: <span id="progressText" class="text-[#0F766E]">0 / 0</span></div>
+            <div class="w-36 h-2.5 bg-slate-200 rounded-full overflow-hidden">
               <div id="progressBar" class="h-full bg-[#0F766E] transition-all" style="width:0%"></div>
+            </div>
+            <!-- Admin 1-Click My Allotted Duties Toggle -->
+            <div id="dutyScopeToggle" class="hidden-el inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-bold">
+              <button id="scopeAllBtn" type="button" onclick="setMyDutiesOnly(false)" class="px-3 py-1 rounded-lg transition">📋 All Coordinators</button>
+              <button id="scopeMineBtn" type="button" onclick="setMyDutiesOnly(true)" class="px-3 py-1 rounded-lg transition">👤 My Allotted Duties Only</button>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <button onclick="openAdhocModal()" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-xs">➕ Add Extra Interview</button>
+            <button onclick="openAdhocModal()" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-xs">➕ Add Extra</button>
             <button onclick="exportExcel(false)" class="px-3.5 py-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0B5D56] text-white font-extrabold text-xs shadow">📊 Export Excel (.xlsx)</button>
             <button onclick="exportPDF(false)" class="px-3.5 py-1.5 rounded-xl bg-[#1E3A5F] hover:bg-[#152A45] text-white font-extrabold text-xs shadow">🖨️ Print / Save PDF</button>
             <button id="exportWholeExcelBtn" onclick="exportExcel(true)" class="hidden-el px-3.5 py-1.5 rounded-xl bg-[#6B3E26] hover:bg-[#4F2D1B] text-white font-extrabold text-xs shadow">📦 Whole Report Excel</button>
@@ -138,8 +146,8 @@
           <select id="fRoom" onchange="renderSlotList()" class="px-2.5 py-1.5 border rounded-xl text-xs font-semibold bg-[#FDFBF7]"><option value="ALL">🚪 All Rooms</option></select>
           <select id="fStatus" onchange="renderSlotList()" class="px-2.5 py-1.5 border rounded-xl text-xs font-semibold bg-[#FDFBF7]">
             <option value="ALL">All Statuses</option>
-            <option value="PENDING">⏳ Pending Only</option>
-            <option value="DONE">✅ Completed Only</option>
+            <option value="PENDING">⏳ Pending / Open</option>
+            <option value="DONE">✅ Marked Done</option>
           </select>
           <input id="fSearch" oninput="renderSlotList()" type="text" placeholder="🔍 Search Guide / Candidate..." class="px-2.5 py-1.5 border rounded-xl text-xs font-medium bg-white" />
         </div>
@@ -148,16 +156,17 @@
       <!-- TWO-PANE WORKSPACE -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <!-- LEFT PANE: INTERVIEW LIST -->
-        <div class="lg:col-span-4 card p-3 space-y-2 max-h-[75vh] overflow-y-auto">
+        <div class="lg:col-span-4 card p-3 space-y-2 max-h-[78vh] overflow-y-auto">
           <div class="flex items-center justify-between px-1">
-            <span class="text-xs font-extrabold text-slate-600 uppercase">Scheduled Interviews (<span id="listCount">0</span>)</span>
+            <span class="text-xs font-extrabold text-slate-600 uppercase">Interview Slots (<span id="listCount">0</span>)</span>
+            <span class="text-[10px] font-semibold text-slate-400">Tick ☐ when Done • Tap card anytime to edit</span>
           </div>
           <div id="slotList" class="space-y-2"></div>
         </div>
 
         <!-- RIGHT PANE: INTERACTIVE CHECKLIST FORM -->
         <div class="lg:col-span-8 card p-5" id="formContainer">
-          <div class="text-center py-16 text-slate-400 text-sm font-semibold">Select an interview from the left list to fill its checklist.</div>
+          <div class="text-center py-16 text-slate-400 text-sm font-semibold">Select an interview from the left list to view details &amp; fill its checklist.</div>
         </div>
       </div>
 
@@ -219,18 +228,63 @@
 <script>
   let currentUser = null;
   let state = {
+    isSuperAdmin: false,
     isAdmin: false,
     accessMode: "ADMIN_ONLY",
+    myDutiesOnly: false,
     currentMember: null,
     config: {},
     members: [],
-    items: [],      // merged scheduled slots + ad-hoc saved entries
+    items: [],
     entriesById: {},
     instructionImages: { GUIDE: "", CANDIDATE: "", OFFICE: "" },
     selectedId: null
   };
 
   let formDraft = {};
+
+  // Color-coding matching index.html (Room 1 = Blue, Room 2 = Emerald, Room 3 = Orange)
+  function getRoomNum(raw) {
+    const m = /(?:room|panel)\s*#?\s*(\d+)/i.exec(String(raw || ""));
+    return m ? String(m[1]) : "";
+  }
+  function getRoomTheme(raw) {
+    const n = getRoomNum(raw);
+    if (n === "1") return {
+      btn: "bg-blue-700 hover:bg-blue-800 text-white",
+      badge: "bg-blue-100 text-blue-800 border-blue-300",
+      cardBorder: "border-l-blue-600",
+      cardBg: "bg-blue-50/30"
+    };
+    if (n === "2") return {
+      btn: "bg-emerald-700 hover:bg-emerald-800 text-white",
+      badge: "bg-emerald-100 text-emerald-800 border-emerald-300",
+      cardBorder: "border-l-emerald-600",
+      cardBg: "bg-emerald-50/30"
+    };
+    if (n === "3") return {
+      btn: "bg-orange-600 hover:bg-orange-700 text-white",
+      badge: "bg-orange-100 text-orange-800 border-orange-300",
+      cardBorder: "border-l-orange-600",
+      cardBg: "bg-orange-50/30"
+    };
+    return {
+      btn: "bg-[#4F46E5] hover:bg-[#4338CA] text-white",
+      badge: "bg-indigo-100 text-indigo-800 border-indigo-300",
+      cardBorder: "border-l-[#4F46E5]",
+      cardBg: "bg-[#FDFBF7]"
+    };
+  }
+
+  function resolveStaffRole(u) {
+    if (!u) return "";
+    const roles = (Array.isArray(u.roles) && u.roles.length ? u.roles : [u.role]).map(r => String(r || "").toUpperCase());
+    if (roles.includes("SUPER_ADMIN")) return "SUPER_ADMIN";
+    if (roles.includes("ADMIN")) return "ADMIN";
+    if (roles.includes("COORDINATOR")) return "COORDINATOR";
+    if (roles.includes("OBSERVER")) return "OBSERVER";
+    return "";
+  }
 
   function showToast(msg, isErr = false) {
     const el = document.getElementById("toast");
@@ -241,9 +295,6 @@
   }
 
   async function apiCall(action, payload = {}) {
-    if (!PORTAL_CONFIG.API_URL || PORTAL_CONFIG.API_URL.includes("PASTE_YOUR")) {
-      return { success: false, error: "Please paste your Apps Script Web App URL into PORTAL_CONFIG.API_URL at the top of checklist.html." };
-    }
     const resp = await fetch(PORTAL_CONFIG.API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -265,11 +316,7 @@
       });
       if (!res.success) { showToast(res.error || "Login failed", true); return; }
       const u = res.user;
-      const roles = (u.roles && u.roles.length ? u.roles : [u.role]).map(r => String(r).toUpperCase());
-      const staffRole = roles.includes("SUPER_ADMIN") ? "SUPER_ADMIN"
-        : (roles.includes("ADMIN") ? "ADMIN"
-        : (roles.includes("COORDINATOR") ? "COORDINATOR"
-        : (roles.includes("OBSERVER") ? "OBSERVER" : "")));
+      const staffRole = resolveStaffRole(u);
       if (!staffRole) {
         showToast("Only PhD Office Staff / Coordinators can access the Interview Checklist.", true);
         return;
@@ -290,9 +337,26 @@
 
   function logout() {
     sessionStorage.removeItem("kmc_chk_user");
+    sessionStorage.setItem("kmc_chk_logged_out", "1");
     currentUser = null;
     document.getElementById("appView").classList.add("hidden-el");
     document.getElementById("loginView").classList.remove("hidden-el");
+  }
+
+  function isEntryDone(entryId) {
+    const e = state.entriesById[entryId];
+    return !!(e && String(e.Interview_Completed || "").toUpperCase() === "YES");
+  }
+  function isEntrySaved(entryId) {
+    return !!state.entriesById[entryId];
+  }
+
+  function isMySlot(it) {
+    const cm = state.currentMember || {};
+    const myId = String(cm.memberId || currentUser?.userId || "").trim().toLowerCase();
+    const myName = String(cm.memberName || currentUser?.name || "").trim().toLowerCase();
+    return (myId && String(it.memberId || "").trim().toLowerCase() === myId) ||
+           (myName && String(it.memberName || "").trim().toLowerCase() === myName);
   }
 
   async function syncLiveData(fromLogin = false) {
@@ -303,16 +367,19 @@
       requesterRole: currentUser.activeRole
     });
     if (!res.success) {
-      if (res.accessRestricted && fromLogin) {
+      if (res.accessRestricted) {
         const banner = document.getElementById("loginRestrictionBanner");
         banner.textContent = "🔒 " + res.error;
         banner.classList.remove("hidden-el");
+        document.getElementById("appView").classList.add("hidden-el");
+        document.getElementById("loginView").classList.remove("hidden-el");
       } else {
         showToast(res.error || "Failed to load checklist data", true);
       }
       return false;
     }
 
+    state.isSuperAdmin = !!res.isSuperAdmin;
     state.isAdmin = !!res.isAdmin;
     state.accessMode = res.accessMode || "ADMIN_ONLY";
     state.currentMember = res.currentMember || { memberId: currentUser.userId, memberName: currentUser.name };
@@ -320,14 +387,12 @@
     state.members = res.members || [];
     state.instructionImages = res.instructionImages || { GUIDE: "", CANDIDATE: "", OFFICE: "" };
 
-    // Index saved entries by Entry_ID
     const entriesById = {};
     (res.entries || []).forEach(e => {
       if (e.Entry_ID) entriesById[String(e.Entry_ID).trim()] = e;
     });
     state.entriesById = entriesById;
 
-    // Merge scheduled booked slots + any ad-hoc entries not in slots
     const items = (res.slots || []).map(s => ({ ...s, isAdhoc: false }));
     const seen = new Set(items.map(x => x.entryId));
     (res.entries || []).forEach(e => {
@@ -343,14 +408,18 @@
           startTime: String(e.Time_Slot || "").split(/[–-]/)[0].trim(),
           timeSlot: String(e.Time_Slot || ""),
           room: String(e.Interview_Room || ""),
+          teamsLink: "", meetingId: "", passcode: "",
           memberId: String(e.Member_ID || ""),
           memberName: String(e.Member_Name || ""),
           guideName: String(e.Guide_Name || ""),
+          guideDept: "", guidePhone: "", guideEmail: "",
           proposalId: pids[0] || "",
           allProposalIds: pids,
-          isDualTopic: String(e.Is_Dual_Topic || "").toUpperCase() === "YES" || pids.length > 1,
+          topicTitle: "",
+          isDualTopic: String(e.Is_Dual_Topic || "").toUpperCase() === "YES",
           candidateName: String(e.Candidate_Name || ""),
           appNo: String(e.Application_Number || ""),
+          candidateMode: "", candidatePhone: "", candidateEmail: "",
           isAdhoc: true
         });
       }
@@ -372,8 +441,9 @@
     populateFilters();
     renderSlotList();
     if (!state.selectedId && state.items.length) {
-      const firstPending = state.items.find(it => !state.entriesById[it.entryId]) || state.items[0];
-      selectInterview(firstPending.entryId);
+      const visible = getFilteredItems();
+      const firstOpen = visible.find(it => !isEntryDone(it.entryId)) || visible[0];
+      if (firstOpen) selectInterview(firstOpen.entryId);
     } else if (state.selectedId) {
       selectInterview(state.selectedId);
     }
@@ -386,21 +456,50 @@
     return m ? `${m[3]}-${m[2]}-${m[1]}` : String(d || "");
   }
 
+  function setMyDutiesOnly(mineOnly) {
+    state.myDutiesOnly = !!mineOnly;
+    updateDutyScopeUI();
+    renderSlotList();
+  }
+
+  function updateDutyScopeUI() {
+    const allBtn = document.getElementById("scopeAllBtn");
+    const mineBtn = document.getElementById("scopeMineBtn");
+    const coordSel = document.getElementById("fCoord");
+    if (!allBtn || !mineBtn) return;
+    if (state.myDutiesOnly) {
+      mineBtn.className = "px-3 py-1 rounded-lg bg-[#D94E1F] text-white shadow-xs transition";
+      allBtn.className = "px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition";
+      coordSel.classList.add("hidden-el");
+    } else {
+      allBtn.className = "px-3 py-1 rounded-lg bg-[#1E3A5F] text-white shadow-xs transition";
+      mineBtn.className = "px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition";
+      if (state.isAdmin) coordSel.classList.remove("hidden-el");
+    }
+  }
+
   function renderAdminControls() {
     const box = document.getElementById("adminControls");
     const wholeX = document.getElementById("exportWholeExcelBtn");
     const wholeP = document.getElementById("exportWholePdfBtn");
+    const scopeToggle = document.getElementById("dutyScopeToggle");
+    const imgBtn = document.getElementById("imgMgrToggleBtn");
+    const imgPanel = document.getElementById("imgManagerPanel");
+
     if (!state.isAdmin) {
       box.classList.add("hidden-el");
       wholeX.classList.add("hidden-el");
       wholeP.classList.add("hidden-el");
+      scopeToggle.classList.add("hidden-el");
       document.getElementById("fCoord").classList.add("hidden-el");
       return;
     }
+
     box.classList.remove("hidden-el");
     wholeX.classList.remove("hidden-el");
     wholeP.classList.remove("hidden-el");
-    document.getElementById("fCoord").classList.remove("hidden-el");
+    scopeToggle.classList.remove("hidden-el");
+    updateDutyScopeUI();
 
     const isOpen = state.accessMode === "ALL_COORDINATORS";
     const pill = document.getElementById("accessModePill");
@@ -416,7 +515,15 @@
       btn.textContent = "🔓 Enable Access for All Coordinators";
       btn.className = "px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0B5D56] text-white font-extrabold text-xs shadow transition";
     }
-    renderImgCards();
+
+    // Strictly SUPER_ADMIN only for instruction image uploads
+    if (state.isSuperAdmin) {
+      imgBtn.classList.remove("hidden-el");
+      renderImgCards();
+    } else {
+      imgBtn.classList.add("hidden-el");
+      imgPanel.classList.add("hidden-el");
+    }
   }
 
   async function toggleCoordinatorAccess() {
@@ -438,6 +545,7 @@
   }
 
   function toggleImgManager() {
+    if (!state.isSuperAdmin) return;
     document.getElementById("imgManagerPanel").classList.toggle("hidden-el");
   }
 
@@ -474,6 +582,7 @@
   }
 
   function uploadRoleInstructionImage(targetRole, inputEl) {
+    if (!state.isSuperAdmin) { showToast("Only Super Admin can upload instruction images.", true); return; }
     const file = inputEl.files && inputEl.files[0];
     if (!file) return;
     if (file.size > 4 * 1024 * 1024) { showToast("Image must be under 4 MB.", true); inputEl.value = ""; return; }
@@ -500,6 +609,7 @@
   }
 
   async function removeRoleInstructionImage(targetRole) {
+    if (!state.isSuperAdmin) return;
     if (!confirm(`Remove the instruction image for ${targetRole} from the main portal? (Your text instructions will remain intact.)`)) return;
     showToast(`Removing ${targetRole} image...`);
     const res = await apiCall("saveInstructionImage", {
@@ -541,23 +651,26 @@
     const q = (document.getElementById("fSearch").value || "").trim().toLowerCase();
 
     return state.items.filter(it => {
-      const done = !!state.entriesById[it.entryId];
+      if (state.isAdmin && state.myDutiesOnly && !isMySlot(it)) return false;
+      const done = isEntryDone(it.entryId);
       if (d !== "ALL" && it.date !== d) return false;
-      if (state.isAdmin && c !== "ALL" && it.memberName !== c) return false;
+      if (state.isAdmin && !state.myDutiesOnly && c !== "ALL" && it.memberName !== c) return false;
       if (r !== "ALL" && it.room !== r) return false;
       if (st === "DONE" && !done) return false;
       if (st === "PENDING" && done) return false;
-      if (q && !(it.candidateName + " " + it.guideName + " " + it.appNo + " " + it.memberName + " " + (it.allProposalIds || []).join(" ")).toLowerCase().includes(q)) return false;
+      if (q && !(it.candidateName + " " + it.guideName + " " + it.appNo + " " + it.memberName + " " + (it.allProposalIds || []).join(" ") + " " + (it.topicTitle || "")).toLowerCase().includes(q)) return false;
       return true;
     });
   }
 
   function renderSlotList() {
-    const list = getFilteredItems();
-    const total = state.items.length;
-    const doneCnt = state.items.filter(it => !!state.entriesById[it.entryId]).length;
-    document.getElementById("progressText").textContent = `${doneCnt} / ${total} Completed`;
+    const scopeItems = (state.isAdmin && state.myDutiesOnly) ? state.items.filter(isMySlot) : state.items;
+    const total = scopeItems.length;
+    const doneCnt = scopeItems.filter(it => isEntryDone(it.entryId)).length;
+    document.getElementById("progressText").textContent = `${doneCnt} / ${total} Done`;
     document.getElementById("progressBar").style.width = total ? `${Math.round((doneCnt / total) * 100)}%` : "0%";
+
+    const list = getFilteredItems();
     document.getElementById("listCount").textContent = list.length;
 
     const el = document.getElementById("slotList");
@@ -567,19 +680,29 @@
     }
 
     el.innerHTML = list.map(it => {
-      const done = !!state.entriesById[it.entryId];
+      const done = isEntryDone(it.entryId);
+      const saved = isEntrySaved(it.entryId);
       const active = state.selectedId === it.entryId;
+      const th = getRoomTheme(it.room);
       return `
-        <div onclick="selectInterview('${esc(it.entryId)}')" class="slot-item p-3 rounded-xl border ${active ? 'slot-active' : 'border-slate-200 bg-white'}">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-extrabold text-[#D94E1F]">${esc(it.date)} • ${esc(it.timeSlot)}</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">${done ? '✓ Saved' : 'Pending'}</span>
+        <div onclick="selectInterview('${esc(it.entryId)}')" class="slot-item p-3 rounded-xl border border-l-4 ${done ? 'slot-done' : `${th.cardBorder} ${th.cardBg} border-slate-200`} ${active ? 'slot-active' : ''}">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start gap-2 min-w-0">
+              <button type="button" onclick="event.stopPropagation(); quickToggleDone('${esc(it.entryId)}')" title="${done ? 'Marked Done (Click to reopen, or tap card to edit)' : 'Tick to mark interview Done'}" class="mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 text-[11px] font-extrabold transition ${done ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-transparent hover:border-emerald-500'}">✓</button>
+              <div class="min-w-0">
+                <div class="text-[11px] font-extrabold ${done ? 'line-through text-slate-400' : 'text-[#D94E1F]'}">${esc(it.date)} • ${esc(it.timeSlot)}</div>
+                <div class="text-xs font-extrabold mt-0.5 ${done ? 'line-through text-slate-500' : 'text-slate-900'}">${esc(it.candidateName)} ${it.appNo ? `<span class="text-slate-400 font-semibold">(${esc(it.appNo)})</span>` : ''}</div>
+                <div class="text-[11px] mt-0.5 ${done ? 'line-through text-slate-400' : 'text-slate-600'}">Guide: <b>${esc(it.guideName)}</b></div>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-1 shrink-0">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${done ? 'bg-emerald-600 text-white' : (saved ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500')}">${done ? '✓ Done' : (saved ? 'Draft Saved' : 'Pending')}</span>
+              ${it.teamsLink ? `<a href="${esc(it.teamsLink)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${th.btn}">🎥 Join</a>` : ''}
+            </div>
           </div>
-          <div class="text-xs font-extrabold text-slate-900 mt-1">${esc(it.candidateName)} ${it.appNo ? `<span class="text-slate-400 font-semibold">(${esc(it.appNo)})</span>` : ''}</div>
-          <div class="text-[11px] text-slate-600 mt-0.5">Guide: <b>${esc(it.guideName)}</b></div>
-          <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
-            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">${esc(it.room)}</span>
-            <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 font-bold">👤 ${esc(it.memberName)}</span>
+          <div class="flex flex-wrap items-center gap-1.5 mt-2 text-[10px]">
+            <span class="px-2 py-0.5 rounded border font-extrabold ${th.badge}">🚪 ${esc(it.room)}</span>
+            <span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-bold">👤 ${esc(it.memberName)}</span>
             ${it.isDualTopic ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold">⚠️ Dual-Topic (${it.allProposalIds.length})</span>` : ''}
           </div>
         </div>
@@ -587,13 +710,9 @@
     }).join("");
   }
 
-  function selectInterview(entryId) {
-    const it = state.items.find(x => x.entryId === entryId);
-    if (!it) return;
-    state.selectedId = entryId;
-    const saved = state.entriesById[entryId] || {};
-
-    formDraft = {
+  function buildDraftFromItem(it) {
+    const saved = state.entriesById[it.entryId] || {};
+    return {
       entryId: it.entryId,
       slotId: it.slotId,
       mapId: it.mapId,
@@ -606,15 +725,19 @@
       memberId: it.memberId,
       memberName: it.memberName,
       guideName: it.guideName,
+      guideDept: it.guideDept || "",
       guidePhone: it.guidePhone || "",
       guideEmail: it.guideEmail || "",
       proposalIds: (it.allProposalIds && it.allProposalIds.length ? it.allProposalIds.join(", ") : it.proposalId) || "",
+      topicTitle: it.topicTitle || "",
       candidateName: it.candidateName,
       appNo: it.appNo,
+      candidateMode: it.candidateMode || "",
       candidatePhone: it.candidatePhone || "",
       candidateEmail: it.candidateEmail || "",
       isDualTopic: it.isDualTopic,
       dualTopicReminded: String(saved.Dual_Topic_Reminded || "").toUpperCase() === "YES",
+      isCompleted: String(saved.Interview_Completed || "").toUpperCase() === "YES",
       s1_greet: saved.S1_Greet_Intro || "",
       s1_degree: saved.S1_Degree_Work || "",
       s1_why: saved.S1_Why_PhD || "",
@@ -631,7 +754,39 @@
       s3_notice_details: saved.S3_Notice_Details || "",
       remarks: saved.Remarks || ""
     };
+  }
 
+  async function quickToggleDone(entryId) {
+    const it = state.items.find(x => x.entryId === entryId);
+    if (!it) return;
+    const draft = (state.selectedId === entryId && formDraft.entryId === entryId)
+      ? { ...formDraft }
+      : buildDraftFromItem(it);
+    draft.isCompleted = !isEntryDone(entryId);
+
+    showToast(draft.isCompleted ? `Marking ${it.candidateName} as Done...` : `Reopening ${it.candidateName}...`);
+    const res = await apiCall("saveChecklistEntry", {
+      requesterId: currentUser.userId,
+      requesterRole: currentUser.activeRole,
+      requesterName: currentUser.name,
+      entry: draft
+    });
+    showToast(res.success ? res.message : res.error, !res.success);
+    if (res.success && res.savedEntry) {
+      state.entriesById[res.entryId] = res.savedEntry;
+      if (state.selectedId === entryId) {
+        formDraft.isCompleted = draft.isCompleted;
+        renderForm();
+      }
+      renderSlotList();
+    }
+  }
+
+  function selectInterview(entryId) {
+    const it = state.items.find(x => x.entryId === entryId);
+    if (!it) return;
+    state.selectedId = entryId;
+    formDraft = buildDraftFromItem(it);
     renderSlotList();
     renderForm();
   }
@@ -664,23 +819,39 @@
   function renderForm() {
     const f = formDraft;
     const saved = state.entriesById[f.entryId];
+    const th = getRoomTheme(f.room);
+
     document.getElementById("formContainer").innerHTML = `
       <div class="space-y-5">
-        <!-- HEADER + JOIN LINK & CONTACTS -->
+        <!-- DONE STATUS BANNER (STILL FULLY EDITABLE ANYTIME) -->
+        ${f.isCompleted ? `
+        <div class="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="font-extrabold text-emerald-900">✅ Interview Marked Done — All fields below remain open if you need to edit and re-save any details.</div>
+          <button type="button" onclick="saveCurrentChecklist(false, false)" class="px-3 py-1 rounded-lg bg-white border border-emerald-500 text-emerald-800 font-extrabold hover:bg-emerald-100">↩️ Unmark Done (Reopen)</button>
+        </div>` : ''}
+
+        <!-- COLOR-CODED HEADER + JOIN LINK & CONTACTS -->
         <div class="pb-4 border-b border-slate-200 space-y-3">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="px-2.5 py-0.5 rounded-lg bg-[#D94E1F] text-white text-[11px] font-extrabold">${esc(f.date)} • ${esc(f.timeSlot)}</span>
-                <span class="px-2.5 py-0.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold">${esc(f.room)}</span>
-                <span class="px-2.5 py-0.5 rounded-lg bg-sky-100 text-sky-900 text-[11px] font-extrabold">Coordinator: ${esc(f.memberName)}</span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-[#D94E1F] text-white text-[11px] font-extrabold">📅 ${esc(f.date)} • 🕒 ${esc(f.timeSlot)} IST</span>
+                <span class="px-2.5 py-0.5 rounded-lg border text-[11px] font-extrabold ${th.badge}">🚪 ${esc(f.room)}</span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-extrabold">👤 Coord: ${esc(f.memberName)}</span>
               </div>
-              <h2 class="text-lg font-extrabold text-slate-900 mt-2">${esc(f.candidateName)} ${f.appNo ? `<span class="text-sm text-slate-500 font-semibold">(${esc(f.appNo)})</span>` : ''}</h2>
-              <div class="text-xs text-slate-600 mt-0.5">Research Guide: <b class="text-slate-900">${esc(f.guideName)}</b> &nbsp;|&nbsp; Proposal ID(s): <b class="text-[#0F766E]">${esc(f.proposalIds || '-')}</b></div>
+              <h2 class="text-lg font-extrabold text-slate-900 mt-2">
+                ${esc(f.candidateName)}
+                ${f.appNo ? `<span class="text-sm text-slate-500 font-semibold">(${esc(f.appNo)})</span>` : ''}
+                ${f.candidateMode ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold align-middle">${esc(f.candidateMode)}</span>` : ''}
+              </h2>
+              <div class="text-xs text-slate-600 mt-0.5">
+                Research Guide: <b class="text-slate-900">${esc(f.guideName)}</b>${f.guideDept ? ` <span class="text-slate-400">(${esc(f.guideDept)})</span>` : ''} &nbsp;|&nbsp; Proposal ID(s): <b class="text-[#0F766E]">${esc(f.proposalIds || '-')}</b>
+              </div>
+              ${f.topicTitle ? `<div class="text-[11px] text-slate-500 mt-0.5 leading-snug"><b>Topic:</b> ${esc(f.topicTitle)}</div>` : ''}
             </div>
             <div class="flex flex-col items-end gap-1.5 shrink-0">
               ${f.teamsLink
-                ? `<a href="${esc(f.teamsLink)}" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-extrabold text-xs shadow transition">🎥 Join ${esc(f.room || 'Interview Room')} ↗</a>`
+                ? `<a href="${esc(f.teamsLink)}" target="_blank" rel="noopener" class="px-4 py-2.5 rounded-xl font-extrabold text-xs shadow transition ${th.btn}">🎥 JOIN ${esc((f.room || 'INTERVIEW ROOM').toUpperCase())} ↗</a>`
                 : `<span class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 font-bold text-[11px]">Teams Link Pending</span>`}
               ${saved ? `<div class="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold">✓ Saved: ${esc(saved.Updated_At || '')}</div>` : ''}
             </div>
@@ -702,8 +873,8 @@
               </div>
               ${f.guideEmail ? `<div class="truncate text-slate-600"><a href="mailto:${esc(f.guideEmail)}" class="hover:underline">✉️ ${esc(f.guideEmail)}</a></div>` : ''}
             </div>
-            <div class="p-2.5 rounded-xl bg-indigo-50/50 border border-indigo-200">
-              <div class="font-extrabold text-indigo-800 uppercase text-[10px]">🔑 Teams Room Credentials</div>
+            <div class="p-2.5 rounded-xl border ${th.cardBg} ${th.cardBorder} border-l-4">
+              <div class="font-extrabold text-slate-700 uppercase text-[10px]">🔑 ${esc(f.room || 'Teams')} Credentials</div>
               ${(f.meetingId || f.passcode)
                 ? `<div class="mt-0.5 font-mono text-slate-900">ID: <b class="select-all">${esc(f.meetingId || '-')}</b></div><div class="font-mono text-slate-900">Pass: <b class="select-all">${esc(f.passcode || '-')}</b></div>`
                 : `<div class="mt-0.5 text-slate-500">${f.teamsLink ? 'Use Join button above' : 'Not configured yet'}</div>`}
@@ -711,11 +882,11 @@
           </div>
         </div>
 
-        <!-- DUAL-TOPIC BANNER -->
+        <!-- DUAL-TOPIC BANNER (EXPLICIT 2 INTERVIEWS ONLY) -->
         ${f.isDualTopic ? `
         <div class="p-3.5 rounded-xl bg-amber-50 border-2 border-amber-400 space-y-2">
-          <div class="text-xs font-extrabold text-amber-900">⚠️ Dual-Topic Interview Detected — Proposals: ${esc(f.proposalIds)}</div>
-          <div class="text-[11px] text-amber-800">This candidate applied for multiple topics under <b>${esc(f.guideName)}</b>. State both Proposal IDs on the recording and remind the Guide to enter marks separately for BOTH Proposal IDs in the PhD Portal.</div>
+          <div class="text-xs font-extrabold text-amber-900">⚠️ Dual-Topic Interview — Proposals: ${esc(f.proposalIds)}</div>
+          <div class="text-[11px] text-amber-800">This candidate is being interviewed for both topics under <b>${esc(f.guideName)}</b> in this single slot. State both Proposal IDs on the recording and remind the Guide to enter marks separately for BOTH Proposal IDs in the PhD Portal.</div>
           <label class="flex items-center gap-2 text-xs font-extrabold text-amber-950 cursor-pointer pt-1">
             <input type="checkbox" ${f.dualTopicReminded ? 'checked' : ''} onchange="formDraft.dualTopicReminded = this.checked" class="w-4 h-4 accent-[#D94E1F]" />
             Reminded Guide to enter marks separately for BOTH Proposal IDs in the Portal
@@ -816,23 +987,30 @@
           </div>
         </div>
 
-        <!-- REMARKS + SAVE -->
+        <!-- REMARKS + SAVE / MARK DONE -->
         <div class="space-y-3 pt-2 border-t border-slate-200">
           <input type="text" value="${esc(f.remarks)}" oninput="formDraft.remarks = this.value" placeholder="Optional additional remarks..." class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white" />
-          <div class="flex flex-wrap items-center justify-end gap-2">
-            <button id="saveBtn" type="button" onclick="saveCurrentChecklist(false)" class="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0B5D56] text-white font-extrabold text-xs shadow">💾 Save Checklist</button>
-            <button id="saveNextBtn" type="button" onclick="saveCurrentChecklist(true)" class="px-5 py-2.5 rounded-xl bg-[#D94E1F] hover:bg-[#B93D14] text-white font-extrabold text-xs shadow">💾 Save &amp; Next Candidate →</button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 text-xs font-extrabold text-slate-800 cursor-pointer">
+              <input type="checkbox" ${f.isCompleted ? 'checked' : ''} onchange="formDraft.isCompleted = this.checked" class="w-4 h-4 accent-emerald-600" />
+              Mark this interview as Done (strikethrough in list)
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="saveBtn" type="button" onclick="saveCurrentChecklist(false, null)" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-extrabold text-xs shadow">💾 Save Changes</button>
+              <button id="saveDoneBtn" type="button" onclick="saveCurrentChecklist(true, true)" class="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0B5D56] text-white font-extrabold text-xs shadow">✅ Save, Mark Done &amp; Next →</button>
+            </div>
           </div>
         </div>
       </div>
     `;
   }
 
-  async function saveCurrentChecklist(goNext) {
-    const btn = document.getElementById(goNext ? "saveNextBtn" : "saveBtn");
-    btn.disabled = true;
-    const origTxt = btn.textContent;
-    btn.textContent = "Saving...";
+  async function saveCurrentChecklist(goNext, forceDoneState) {
+    if (forceDoneState !== null && forceDoneState !== undefined) {
+      formDraft.isCompleted = !!forceDoneState;
+    }
+    const btn = document.getElementById(goNext ? "saveDoneBtn" : "saveBtn");
+    if (btn) { btn.disabled = true; btn._orig = btn.textContent; btn.textContent = "Saving..."; }
     try {
       const res = await apiCall("saveChecklistEntry", {
         requesterId: currentUser.userId,
@@ -847,14 +1025,13 @@
         if (goNext) {
           const list = getFilteredItems();
           const idx = list.findIndex(x => x.entryId === formDraft.entryId);
-          const nextItem = list.slice(idx + 1).find(x => !state.entriesById[x.entryId]) || list[idx + 1];
+          const nextItem = list.slice(idx + 1).find(x => !isEntryDone(x.entryId)) || list[idx + 1];
           if (nextItem) { selectInterview(nextItem.entryId); return; }
         }
         renderForm();
       }
     } finally {
-      btn.disabled = false;
-      btn.textContent = origTxt;
+      if (btn) { btn.disabled = false; btn.textContent = btn._orig || "💾 Save Changes"; }
     }
   }
 
@@ -871,20 +1048,19 @@
     const pids = document.getElementById("adPid").value.split(",").map(s => s.trim()).filter(Boolean);
     const newItem = {
       entryId: eid,
-      slotId: "",
-      mapId: "",
+      slotId: "", mapId: "",
       date: document.getElementById("adDate").value.trim(),
       startTime: document.getElementById("adTime").value.split(/[–-]/)[0].trim(),
       timeSlot: document.getElementById("adTime").value.trim(),
       room: document.getElementById("adRoom").value,
+      teamsLink: "", meetingId: "", passcode: "",
       memberId: state.currentMember ? state.currentMember.memberId : currentUser.userId,
       memberName: document.getElementById("adCoord").value.trim() || currentUser.name,
-      guideName: guide,
-      proposalId: pids[0] || "",
-      allProposalIds: pids,
+      guideName: guide, guideDept: "", guidePhone: "", guideEmail: "",
+      proposalId: pids[0] || "", allProposalIds: pids, topicTitle: "",
       isDualTopic: pids.length > 1,
-      candidateName: cand,
-      appNo: document.getElementById("adAppNo").value.trim(),
+      candidateName: cand, appNo: document.getElementById("adAppNo").value.trim(),
+      candidateMode: "", candidatePhone: "", candidateEmail: "",
       isAdhoc: true
     };
     state.items.push(newItem);
@@ -912,16 +1088,14 @@
 
   function getExportDataset(wholeReport) {
     const base = (wholeReport && state.isAdmin) ? state.items : getFilteredItems();
-    // Prioritize completed items; if none completed yet, export all items in scope
-    const completed = base.filter(it => !!state.entriesById[it.entryId]);
-    return completed.length ? completed : base;
+    const saved = base.filter(it => isEntrySaved(it.entryId));
+    return saved.length ? saved : base;
   }
 
   function exportExcel(wholeReport) {
     const items = getExportDataset(wholeReport);
     if (!items.length) { showToast("No interview records to export.", true); return; }
 
-    // Sheet 1: Exact Horizontal Matrix matching Team Leader's Member - interview checklist.xlsx
     const hdrRow = ["Process flow", ...items.map(it => `${it.candidateName}${it.appNo ? ' (' + it.appNo + ')' : ''}`)];
     const matrix = [
       ["PhD interview checklist Dec 2026"],
@@ -952,10 +1126,10 @@
       ["3. If discontinued from PhD program for any reason, stipend to be returned by scholar", ...items.map(it => (state.entriesById[it.entryId] || {}).S3_Discontinue_Refund || "")],
       ["4. If currently on job & if selected for PhD, what is the notice period required?", ...items.map(it => formatNoticeCell(state.entriesById[it.entryId]))],
       ["Dual-Topic Separate Marks Reminded", ...items.map(it => it.isDualTopic ? ((state.entriesById[it.entryId] || {}).Dual_Topic_Reminded || "NO") : "N/A")],
+      ["Interview Marked Done", ...items.map(it => isEntryDone(it.entryId) ? "YES" : "NO")],
       ["Remarks", ...items.map(it => (state.entriesById[it.entryId] || {}).Remarks || "")]
     ];
 
-    // Sheet 2: Clean Flat Summary Table
     const flatRows = items.map((it, idx) => {
       const e = state.entriesById[it.entryId] || {};
       return {
@@ -981,6 +1155,7 @@
         "3.2 3.5y / No Ext Stipend": e.S3_Duration_Stipend || "",
         "3.3 Refund on Discontinue": e.S3_Discontinue_Refund || "",
         "3.4 Notice Period": formatNoticeCell(e),
+        "Done": isEntryDone(it.entryId) ? "YES" : "NO",
         "Remarks": e.Remarks || "",
         "Saved At": e.Updated_At || "Not Saved"
       };
@@ -994,7 +1169,7 @@
     const ws2 = XLSX.utils.json_to_sheet(flatRows);
     XLSX.utils.book_append_sheet(wb, ws2, "Summary_Table");
 
-    const scopeTag = wholeReport ? "WHOLE_REPORT" : (state.isAdmin ? "Filtered" : (state.currentMember?.memberName || "Coordinator").replace(/\s+/g, "_"));
+    const scopeTag = wholeReport ? "WHOLE_REPORT" : (state.isAdmin && !state.myDutiesOnly ? "Filtered" : (state.currentMember?.memberName || "Coordinator").replace(/\s+/g, "_"));
     XLSX.writeFile(wb, `PhD_Interview_Checklist_${scopeTag}_Dec2026.xlsx`);
     showToast(`Exported Excel (${items.length} interviews)!`);
   }
@@ -1003,7 +1178,6 @@
     const items = getExportDataset(wholeReport);
     if (!items.length) { showToast("No interview records to print.", true); return; }
 
-    // Chunk 4 candidates per landscape page so nothing overflows horizontally
     const chunks = [];
     for (let i = 0; i < items.length; i += 4) chunks.push(items.slice(i, i + 4));
 
@@ -1048,9 +1222,10 @@
             <tr><td>2. PhD duration – 3½ years; no stipend for extension period</td>${grp.map(it => `<td class="c">${esc((state.entriesById[it.entryId] || {}).S3_Duration_Stipend || '-')}</td>`).join("")}</tr>
             <tr><td>3. If discontinued from PhD program for any reason, stipend to be returned by scholar</td>${grp.map(it => `<td class="c">${esc((state.entriesById[it.entryId] || {}).S3_Discontinue_Refund || '-')}</td>`).join("")}</tr>
             <tr><td>4. If currently on job &amp; selected for PhD, notice period required</td>${grp.map(it => `<td>${esc(formatNoticeCell(state.entriesById[it.entryId]) || '-')}</td>`).join("")}</tr>
-            <tr><td>Dual-Topic Separate Marks Reminded / Remarks</td>${grp.map(it => {
+            <tr><td>Status / Dual-Topic / Remarks</td>${grp.map(it => {
               const e = state.entriesById[it.entryId] || {};
               const parts = [];
+              if (isEntryDone(it.entryId)) parts.push("✓ Done");
               if (it.isDualTopic) parts.push(`Dual Marks Reminded: ${e.Dual_Topic_Reminded || 'NO'}`);
               if (e.Remarks) parts.push(e.Remarks);
               return `<td>${esc(parts.join(" | ") || '-')}</td>`;
@@ -1081,11 +1256,30 @@
     return String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
   }
 
-  // Auto-restore session
+  // Seamless Auto-Login from Main Portal (localStorage.kmc_user) or active session
   window.addEventListener("DOMContentLoaded", () => {
     try {
-      const saved = sessionStorage.getItem("kmc_chk_user");
-      if (saved) { currentUser = JSON.parse(saved); syncLiveData(false); }
+      const explicitLogout = sessionStorage.getItem("kmc_chk_logged_out") === "1";
+      const sessSaved = sessionStorage.getItem("kmc_chk_user");
+      if (sessSaved) {
+        currentUser = JSON.parse(sessSaved);
+        syncLiveData(false);
+        return;
+      }
+      if (!explicitLogout) {
+        const mainPortalUser = localStorage.getItem("kmc_user");
+        if (mainPortalUser) {
+          const u = JSON.parse(mainPortalUser);
+          const staffRole = resolveStaffRole(u);
+          if (staffRole) {
+            currentUser = { ...u, activeRole: staffRole };
+            sessionStorage.setItem("kmc_chk_user", JSON.stringify(currentUser));
+            syncLiveData(false);
+            return;
+          }
+        }
+      }
+      sessionStorage.removeItem("kmc_chk_logged_out");
     } catch (e) {}
   });
 </script>
