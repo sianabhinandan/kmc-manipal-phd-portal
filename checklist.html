@@ -148,6 +148,7 @@
             <option value="ALL">All Statuses</option>
             <option value="PENDING">⏳ Pending / Open</option>
             <option value="DONE">✅ Marked Done</option>
+            <option value="ABSENT">🚫 Absent Only</option>
           </select>
           <input id="fSearch" oninput="renderSlotList()" type="text" placeholder="🔍 Search Guide / Candidate..." class="px-2.5 py-1.5 border rounded-xl text-xs font-medium bg-white" />
         </div>
@@ -349,6 +350,16 @@
   }
   function isEntrySaved(entryId) {
     return !!state.entriesById[entryId];
+  }
+  function isEntryAbsent(entryId) {
+    const e = state.entriesById[entryId];
+    if (!e) return false;
+    return String(e.S1_Greet_Intro || "").toUpperCase() === "ABSENT" ||
+           /^candidate\s+absent/i.test(String(e.Remarks || "").trim());
+  }
+  function isDraftAbsent() {
+    return String(formDraft.s1_greet || "").toUpperCase() === "ABSENT" ||
+           /^candidate\s+absent/i.test(String(formDraft.remarks || "").trim());
   }
 
   function isMySlot(it) {
@@ -656,8 +667,10 @@
       if (d !== "ALL" && it.date !== d) return false;
       if (state.isAdmin && !state.myDutiesOnly && c !== "ALL" && it.memberName !== c) return false;
       if (r !== "ALL" && it.room !== r) return false;
+      const absent = isEntryAbsent(it.entryId);
       if (st === "DONE" && !done) return false;
       if (st === "PENDING" && done) return false;
+      if (st === "ABSENT" && !absent) return false;
       if (q && !(it.candidateName + " " + it.guideName + " " + it.appNo + " " + it.memberName + " " + (it.allProposalIds || []).join(" ") + " " + (it.topicTitle || "")).toLowerCase().includes(q)) return false;
       return true;
     });
@@ -681,11 +694,12 @@
 
     el.innerHTML = list.map(it => {
       const done = isEntryDone(it.entryId);
+      const absent = isEntryAbsent(it.entryId);
       const saved = isEntrySaved(it.entryId);
       const active = state.selectedId === it.entryId;
       const th = getRoomTheme(it.room);
       return `
-        <div onclick="selectInterview('${esc(it.entryId)}')" class="slot-item p-3 rounded-xl border border-l-4 ${done ? 'slot-done' : `${th.cardBorder} ${th.cardBg} border-slate-200`} ${active ? 'slot-active' : ''}">
+        <div onclick="selectInterview('${esc(it.entryId)}')" class="slot-item p-3 rounded-xl border border-l-4 ${absent ? 'opacity-75 bg-red-50/70 border-red-300 border-l-red-600' : (done ? 'slot-done' : `${th.cardBorder} ${th.cardBg} border-slate-200`)} ${active ? 'slot-active' : ''}">
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-start gap-2 min-w-0">
               <button type="button" onclick="event.stopPropagation(); quickToggleDone('${esc(it.entryId)}')" title="${done ? 'Marked Done (Click to reopen, or tap card to edit)' : 'Tick to mark interview Done'}" class="mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 text-[11px] font-extrabold transition ${done ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-transparent hover:border-emerald-500'}">✓</button>
@@ -696,7 +710,7 @@
               </div>
             </div>
             <div class="flex flex-col items-end gap-1 shrink-0">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${done ? 'bg-emerald-600 text-white' : (saved ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500')}">${done ? '✓ Done' : (saved ? 'Draft Saved' : 'Pending')}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${absent ? 'bg-red-600 text-white' : (done ? 'bg-emerald-600 text-white' : (saved ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'))}">${absent ? '🚫 Absent' : (done ? '✓ Done' : (saved ? 'Draft Saved' : 'Pending'))}</span>
               ${it.teamsLink ? `<a href="${esc(it.teamsLink)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${th.btn}">🎥 Join</a>` : ''}
             </div>
           </div>
@@ -823,12 +837,19 @@
 
     document.getElementById("formContainer").innerHTML = `
       <div class="space-y-5">
-        <!-- DONE STATUS BANNER (STILL FULLY EDITABLE ANYTIME) -->
-        ${f.isCompleted ? `
+        <!-- ABSENT / DONE STATUS BANNER (STILL FULLY EDITABLE ANYTIME) -->
+        ${isDraftAbsent() ? `
+        <div class="p-3.5 rounded-xl bg-red-50 border-2 border-red-400 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="font-extrabold text-red-900">🚫 Candidate Marked ABSENT — Checklist auto-filled as ABSENT &amp; slot closed.</div>
+            <div class="text-[11px] text-red-800 mt-0.5">Reminder: Ask the Research Guide to also select <b>ABSENT</b> in the main PhD Portal so the MAHE sheet stays synced.</div>
+          </div>
+          <button type="button" onclick="undoCandidateAbsent()" class="px-3 py-1.5 rounded-lg bg-white border border-red-400 text-red-800 font-extrabold hover:bg-red-100 shrink-0">↩️ Undo Absent (Candidate Joined)</button>
+        </div>` : (f.isCompleted ? `
         <div class="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="font-extrabold text-emerald-900">✅ Interview Marked Done — All fields below remain open if you need to edit and re-save any details.</div>
           <button type="button" onclick="saveCurrentChecklist(false, false)" class="px-3 py-1 rounded-lg bg-white border border-emerald-500 text-emerald-800 font-extrabold hover:bg-emerald-100">↩️ Unmark Done (Reopen)</button>
-        </div>` : ''}
+        </div>` : '')}
 
         <!-- COLOR-CODED HEADER + JOIN LINK & CONTACTS -->
         <div class="pb-4 border-b border-slate-200 space-y-3">
@@ -996,6 +1017,7 @@
               Mark this interview as Done (strikethrough in list)
             </label>
             <div class="flex flex-wrap items-center gap-2">
+              ${!isDraftAbsent() ? `<button id="absentBtn" type="button" onclick="markCandidateAbsent()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs shadow">🚫 Mark Candidate Absent</button>` : ''}
               <button id="saveBtn" type="button" onclick="saveCurrentChecklist(false, null)" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-extrabold text-xs shadow">💾 Save Changes</button>
               <button id="saveDoneBtn" type="button" onclick="saveCurrentChecklist(true, true)" class="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0B5D56] text-white font-extrabold text-xs shadow">✅ Save, Mark Done &amp; Next →</button>
             </div>
@@ -1033,6 +1055,45 @@
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = btn._orig || "💾 Save Changes"; }
     }
+  }
+
+  async function markCandidateAbsent() {
+    if (!formDraft || !formDraft.candidateName) return;
+    if (!confirm(`Mark "${formDraft.candidateName}" as ABSENT?\n\nThis will auto-fill "ABSENT" across the checklist, record "Candidate Absent" in Remarks, mark the slot Done, and move to the next candidate.`)) return;
+    const fields = [
+      "s1_greet", "s1_degree", "s1_why",
+      "s2_questions", "s2_infra_status", "s2_funding_status", "s2_funding_pay",
+      "s3_queries", "s3_duration", "s3_refund", "s3_notice"
+    ];
+    fields.forEach(k => { formDraft[k] = "ABSENT"; });
+    formDraft.s2_infra_details = "";
+    formDraft.s2_funding_amount = "";
+    formDraft.s3_notice_details = "";
+    const curRem = String(formDraft.remarks || "").trim();
+    if (!curRem) {
+      formDraft.remarks = "Candidate Absent";
+    } else if (!/^candidate\s+absent/i.test(curRem)) {
+      formDraft.remarks = "Candidate Absent — " + curRem;
+    }
+    formDraft.isCompleted = true;
+    await saveCurrentChecklist(true, true);
+  }
+
+  async function undoCandidateAbsent() {
+    if (!formDraft || !formDraft.candidateName) return;
+    if (!confirm(`Undo ABSENT status for "${formDraft.candidateName}" and reopen the checklist for editing?`)) return;
+    const fields = [
+      "s1_greet", "s1_degree", "s1_why",
+      "s2_questions", "s2_infra_status", "s2_funding_status", "s2_funding_pay",
+      "s3_queries", "s3_duration", "s3_refund", "s3_notice"
+    ];
+    fields.forEach(k => {
+      if (String(formDraft[k] || "").toUpperCase() === "ABSENT") formDraft[k] = "";
+    });
+    const curRem = String(formDraft.remarks || "").trim();
+    formDraft.remarks = curRem.replace(/^candidate\s+absent(?:\s*[—-]\s*)?/i, "").trim();
+    formDraft.isCompleted = false;
+    await saveCurrentChecklist(false, false);
   }
 
   function openAdhocModal() {
