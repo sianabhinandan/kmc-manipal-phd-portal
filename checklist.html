@@ -132,7 +132,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button onclick="openFullReportModal()" class="px-3.5 py-1.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white font-extrabold text-xs shadow">📋 Full List Report</button>
-            <button onclick="openAdhocModal()" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-xs">➕ Add Extra</button>
+            <button id="addExtraBtn" onclick="openAdhocModal()" class="hidden-el px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-xs">➕ Add Extra</button>
             <button onclick="exportExcel(false)" class="px-3.5 py-1.5 rounded-xl bg-[#0F766E] hover:bg-[#0B5D56] text-white font-extrabold text-xs shadow">📊 Export Excel (.xlsx)</button>
             <button onclick="exportPDF(false)" class="px-3.5 py-1.5 rounded-xl bg-[#1E3A5F] hover:bg-[#152A45] text-white font-extrabold text-xs shadow">🖨️ Print / Save PDF</button>
             <button id="exportWholeExcelBtn" onclick="exportExcel(true)" class="hidden-el px-3.5 py-1.5 rounded-xl bg-[#6B3E26] hover:bg-[#4F2D1B] text-white font-extrabold text-xs shadow">📦 Whole Report Excel</button>
@@ -611,12 +611,14 @@
     const scopeToggle = document.getElementById("dutyScopeToggle");
     const imgBtn = document.getElementById("imgMgrToggleBtn");
     const imgPanel = document.getElementById("imgManagerPanel");
+    const addExtraBtn = document.getElementById("addExtraBtn");
 
     if (!state.isAdmin) {
       box.classList.add("hidden-el");
       wholeX.classList.add("hidden-el");
       wholeP.classList.add("hidden-el");
       scopeToggle.classList.add("hidden-el");
+      if (addExtraBtn) addExtraBtn.classList.add("hidden-el");
       document.getElementById("fCoord").classList.add("hidden-el");
       return;
     }
@@ -642,13 +644,15 @@
       btn.className = "px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0B5D56] text-white font-extrabold text-xs shadow transition";
     }
 
-    // Strictly SUPER_ADMIN only for instruction image uploads
+    // Strictly SUPER_ADMIN only for instruction image uploads & adding extra ad-hoc interviews
     if (state.isSuperAdmin) {
       imgBtn.classList.remove("hidden-el");
+      if (addExtraBtn) addExtraBtn.classList.remove("hidden-el");
       renderImgCards();
     } else {
       imgBtn.classList.add("hidden-el");
       imgPanel.classList.add("hidden-el");
+      if (addExtraBtn) addExtraBtn.classList.add("hidden-el");
     }
   }
 
@@ -1550,11 +1554,13 @@
   }
 
   function openAdhocModal() {
+    if (!state.isSuperAdmin) { showToast("Restricted: Only Super Admin can add extra interviews.", true); return; }
     document.getElementById("adCoord").value = state.currentMember ? state.currentMember.memberName : currentUser.name;
     document.getElementById("adhocModal").classList.remove("hidden-el");
   }
   function closeAdhocModal() { document.getElementById("adhocModal").classList.add("hidden-el"); }
   function confirmAddAdhoc() {
+    if (!state.isSuperAdmin) { showToast("Restricted: Only Super Admin can add extra interviews.", true); return; }
     const cand = document.getElementById("adCand").value.trim();
     const guide = document.getElementById("adGuide").value.trim();
     if (!cand || !guide) { showToast("Please enter both Guide Name and Candidate Name.", true); return; }
