@@ -4028,6 +4028,22 @@
       const apps = (appData.applications || []).slice();
       const titleLabel = mode === "guide" ? "Guide-Wise PhD Interview Result Sheet" : "Candidate-Wise PhD Interview Result Sheet";
 
+      // Lookup exact Coordinator Name per booked Map_ID (with fallback to Assigned_Observer)
+      const coordByMapId = {};
+      ((appData && appData.slots) || []).forEach(s => {
+        if (String(s.Is_Booked || "").toUpperCase() === "YES" && s.Map_ID && s.Member_Name) {
+          coordByMapId[String(s.Map_ID).trim()] = String(s.Member_Name).trim();
+        }
+      });
+      const getCoordLabel = (a) => {
+        const mid = String(a.Map_ID || "").trim();
+        if (mid && coordByMapId[mid]) return coordByMapId[mid];
+        const obs = String(a.Assigned_Observer || "").trim();
+        if (!obs) return "-";
+        const stripped = obs.replace(/\s*\([^)]*\)\s*$/, "").trim();
+        return stripped || formatRoomLabel(obs);
+      };
+
       const groups = {};
       apps.forEach(a => {
         const key = mode === "guide" ? (a.Guide_Emp_Code || a.Guide_Name) : a.Application_Number;
@@ -4067,7 +4083,7 @@
       <table>
         <thead>
           <tr>
-            <th>Pref</th><th>Candidate (App No)</th><th>Mode</th><th>Proposal ID &amp; Topic</th><th>Guide</th>
+            <th>Pref</th><th>Candidate (App No)</th><th>Mode</th><th>Proposal ID &amp; Topic</th>${mode === "guide" ? "<th>Coordinator</th>" : "<th>Guide</th><th>Coordinator</th>"}
             <th>MET (35)</th><th>Domain (35)</th><th>Intent (30)</th><th>Total (100)</th><th>Status</th><th>Allotted</th>
           </tr>
         </thead>
@@ -4077,7 +4093,7 @@
             <td><b>${a.Candidate_Name}</b><br/>${a.Application_Number}</td>
             <td>${a.Mode}</td>
             <td><b>${a.Proposal_ID}</b><br/>${a.Topic_Title || ''}</td>
-            <td>${a.Guide_Name}</td>
+            ${mode === "guide" ? `<td>${getCoordLabel(a)}</td>` : `<td>${a.Guide_Name}</td><td>${getCoordLabel(a)}</td>`}
             <td>${a.MET_Marks_35 !== "" ? Number(a.MET_Marks_35 || 0).toFixed(2) : "-"}</td>
             <td>${a.Domain_Marks_35 !== "" ? a.Domain_Marks_35 : "-"}</td>
             <td>${a.Intent_Marks_30 !== "" ? a.Intent_Marks_30 : "-"}</td>
