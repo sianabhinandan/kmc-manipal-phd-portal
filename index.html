@@ -1020,7 +1020,7 @@
                           <td class="p-2.5"><b>${a.Candidate_Name}</b><div class="text-[10px] text-slate-400">${a.Application_Number} • ${a.Mode}</div></td>
                           <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name}</td>
                           <td class="p-2.5">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time} • ${formatRoomLabel(a.Assigned_Observer)}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
-                          <td class="p-2.5"><b>${a.Guide_Decision || 'NOT INTERVIEWED'}</b> ${a.Total_Marks_100 ? `<div class="text-[10px] text-emerald-700 font-bold">${a.Total_Marks_100}/100</div>` : ''}</td>
+                          <td class="p-2.5"><b class="${(a.Interview_Date && (!a.Guide_Decision || String(a.Guide_Decision).trim().toUpperCase() === 'NOT INTERVIEWED')) ? 'text-amber-700' : ''}">${(a.Interview_Date && (!a.Guide_Decision || String(a.Guide_Decision).trim().toUpperCase() === 'NOT INTERVIEWED')) ? 'AWAITING SCORES' : (a.Guide_Decision || 'NOT INTERVIEWED')}</b> ${a.Total_Marks_100 ? `<div class="text-[10px] text-emerald-700 font-bold">${a.Total_Marks_100}/100</div>` : ''}</td>
                           <td class="p-2.5 flex gap-1.5">${can("view_candidate_profiles") ? `<button onclick="openCandidateProfileModal('${a.Application_Number}')" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold">👁️ Profile</button>` : ''}${can("edit_match_records") ? `<button onclick="openAdminEditModal('${a.Map_ID}')" class="px-2.5 py-1 rounded-lg bg-[#0369A1] text-white font-bold">✏️ Edit</button>` : ''}</td>
                         </tr>
                       `).join("")}
@@ -1161,7 +1161,7 @@
               ${apps.map(a => `
                 <div class="p-2.5 rounded-lg bg-slate-50 border flex items-center justify-between gap-2">
                   <div><b>P${a.Preference_Rank} • ${a.Proposal_ID}</b> (${a.Guide_Name})<div class="text-[10px] text-slate-500">${a.Interview_Date ? `${a.Interview_Date} ${a.Interview_Time}` : 'Not Scheduled'}</div></div>
-                  <span class="font-bold text-[#D94E1F]">${a.Guide_Decision || 'NOT INTERVIEWED'}</span>
+                  <span class="font-bold ${(a.Interview_Date && (!a.Guide_Decision || String(a.Guide_Decision).trim().toUpperCase() === 'NOT INTERVIEWED')) ? 'text-amber-700' : 'text-[#D94E1F]'}">${(a.Interview_Date && (!a.Guide_Decision || String(a.Guide_Decision).trim().toUpperCase() === 'NOT INTERVIEWED')) ? 'AWAITING SCORES' : (a.Guide_Decision || 'NOT INTERVIEWED')}</span>
                 </div>
               `).join("")}
             </div>
@@ -4098,7 +4098,7 @@
             <td>${a.Domain_Marks_35 !== "" ? a.Domain_Marks_35 : "-"}</td>
             <td>${a.Intent_Marks_30 !== "" ? a.Intent_Marks_30 : "-"}</td>
             <td><b>${a.Total_Marks_100 !== "" ? a.Total_Marks_100 : "-"}</b></td>
-            <td><b>${a.Guide_Decision || "NOT INTERVIEWED"}</b></td>
+            <td><b style="${(a.Interview_Date && (!a.Guide_Decision || String(a.Guide_Decision).trim().toUpperCase() === 'NOT INTERVIEWED')) ? 'color:#B45309;' : ''}">${(a.Interview_Date && (!a.Guide_Decision || String(a.Guide_Decision).trim().toUpperCase() === "NOT INTERVIEWED")) ? "AWAITING SCORES" : (a.Guide_Decision || "NOT INTERVIEWED")}</b></td>
             <td>${a.Final_Allotted === "YES" ? "LOCKED" : "-"}</td>
           </tr>`).join("")}
         </tbody>
