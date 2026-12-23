@@ -1190,11 +1190,6 @@
               ${["NOT INTERVIEWED","SELECTED","WAITLIST 1","WAITLIST 2","WAITLIST 3","WAITLIST 4","WAITLIST 5","NOT SELECTED","ABSENT"].map(s => `<option ${a.Guide_Decision===s?'selected':''}>${s}</option>`).join("")}
             </select>
           </div>
-          <div><label class="font-bold text-slate-500">Candidate Acceptance</label>
-            <select id="admAcc" class="w-full px-3 py-2 border rounded-xl mt-1">
-              ${["Pending","Accepted Offer","Declined for Another Topic"].map(s => `<option ${a.Candidate_Acceptance===s?'selected':''}>${s}</option>`).join("")}
-            </select>
-          </div>
           <div><label class="font-bold text-slate-500">Teams Recording URL</label><input id="admRec" value="${a.Teams_Recording_URL || ''}" class="w-full px-3 py-2 border rounded-xl mt-1" /></div>
           <button onclick="submitAdminEdit('${mapId}')" class="w-full py-2.5 rounded-xl bg-[#D94E1F] text-white font-bold text-sm">💾 Save Changes</button>
         </div>
@@ -1210,7 +1205,6 @@
           Interview_Time: document.getElementById("admTime").value.trim(),
           Assigned_Observer: document.getElementById("admObs").value.trim(),
           Guide_Decision: document.getElementById("admDec").value,
-          Candidate_Acceptance: document.getElementById("admAcc").value,
           Teams_Recording_URL: document.getElementById("admRec").value.trim()
         }
       });
@@ -2238,42 +2232,215 @@
       `;
     }
 
+    let allotFilter = "ALL";
+    let allotSearch = "";
+    function setAllotFilter(f) { allotFilter = f; renderActiveView(); }
+    function onAllotSearch(val) {
+      allotSearch = val;
+      renderActiveView();
+      const inp = document.getElementById("allotSearchInp");
+      if (inp) { inp.focus(); inp.setSelectionRange(val.length, val.length); }
+    }
+
     function renderAllotments() {
-      const statusRank = (dec) => {
-        const d = String(dec || "").toUpperCase();
+      const allApps = (appData.applications || []).slice();
+      const conflictSet = new Set((appData.conflictAppNos || []).map(id => String(id).trim()));
+
+      // Build Docs verification lookup by Application Number
+      const docsVerByApp = {};
+      [...(appData.candidatesFT || []), ...(appData.candidatesPT || [])].forEach(c => {
+        const id = String(c["Application Number"] || "").trim();
+        if (id) docsVerByApp[id] = String(c["Docs_Verified"] || "Pending").trim();
+      });
+
+      const getStatusKey = (a) => {
+        const d = String(a.Guide_Decision || "").trim().toUpperCase();
+        if (d === "SELECTED") return "SELECTED";
+        if (d.startsWith("WAITLIST")) return "WAITLIST";
+        if (d === "NOT SELECTED") return "NOT_SELECTED";
+        if (d === "ABSENT") return "ABSENT";
+        if (String(a.Interview_Date || "").trim()) return "NOT_SCORED";
+        return "NOT_INTERVIEWED";
+      };
+
+      const statusRank = (a) => {
+        const d = String(a.Guide_Decision || "").trim().toUpperCase();
         if (d === "SELECTED") return 0;
         const m = /^WAITLIST\s+(\d+)$/.exec(d);
         if (m) return Number(m[1]);
-        if (d === "WAITLISTED") return 99;
-        return 100;
+        if (d === "WAITLISTED") return 9;
+        if (d === "NOT SELECTED") return 20;
+        if (d === "ABSENT") return 30;
+        if (String(a.Interview_Date || "").trim()) return 40;
+        return 50;
       };
-      const list = (appData.applications || [])
-        .filter(a => a.Guide_Decision === "SELECTED" || String(a.Guide_Decision || "").toUpperCase().startsWith("WAITLIST"))
-        .sort((a, b) => (statusRank(a.Guide_Decision) - statusRank(b.Guide_Decision)) || (Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0)));
+
+      // Group multi-offer conflicts (Candidates SELECTED by 2+ guides)
+      const conflictGroups = {};
+      allApps.forEach(a => {
+        const appNo = String(a.Application_Number || "").trim();
+        if (conflictSet.has(appNo) && String(a.Guide_Decision || "").trim().toUpperCase() === "SELECTED") {
+          if (!conflictGroups[appNo]) conflictGroups[appNo] = { appNo, name: a.Candidate_Name, mode: a.Mode, offers: [] };
+          conflictGroups[appNo].offers.push(a);
+        }
+      });
+      const conflictList = Object.values(conflictGroups);
+
+      // Counts for filter pills
+      const counts = { ALL: allApps.length, CONFLICTS: 0, SELECTED: 0, WAITLIST: 0, NOT_SELECTED: 0, ABSENT: 0, NOT_SCORED: 0, NOT_INTERVIEWED: 0 };
+      allApps.forEach(a => {
+        const sk = getStatusKey(a);
+        if (counts[sk] !== undefined) counts[sk]++;
+        if (conflictSet.has(String(a.Application_Number || "").trim()) && sk === "SELECTED") counts.CONFLICTS++;
+      });
+
+      const q = allotSearch.trim().toLowerCase();
+      const filtered = allApps.filter(a => {
+        const sk = getStatusKey(a);
+        const appNo = String(a.Application_Number || "").trim();
+        if (allotFilter === "CONFLICTS" && !(conflictSet.has(appNo) && sk === "SELECTED")) return false;
+        else if (allotFilter !== "ALL" && allotFilter !== "CONFLICTS" && sk !== allotFilter) return false;
+        if (q) {
+          const hay = `${a.Candidate_Name || ""} ${appNo} ${a.Proposal_ID || ""} ${a.Guide_Name || ""} ${a.Guide_Decision || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => (statusRank(a) - statusRank(b)) || (Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0)));
+
+      const statusBadge = (a) => {
+        const sk = getStatusKey(a);
+        const d = String(a.Guide_Decision || "").trim().toUpperCase();
+        if (sk === "SELECTED") return `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">🌟 SELECTED</span>`;
+        if (sk === "WAITLIST") return `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-extrabold text-[10px]">📑 ${d}</span>`;
+        if (sk === "NOT_SELECTED") return `<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px]">❌ NOT SELECTED</span>`;
+        if (sk === "ABSENT") return `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-extrabold text-[10px]">🚫 ABSENT</span>`;
+        if (sk === "NOT_SCORED") return `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[10px]">🟡 NOT SCORED YET</span>`;
+        return `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-bold text-[10px]">⚪ NOT INTERVIEWED</span>`;
+      };
+
+      const filterPills = [
+        ["ALL", `📋 All (${counts.ALL})`],
+        ["CONFLICTS", `⚠️ Multi-Offer Conflicts (${conflictList.length})`],
+        ["SELECTED", `🌟 Selected (${counts.SELECTED})`],
+        ["WAITLIST", `📑 Waitlist (${counts.WAITLIST})`],
+        ["NOT_SELECTED", `❌ Not Selected (${counts.NOT_SELECTED})`],
+        ["ABSENT", `🚫 Absent (${counts.ABSENT})`],
+        ["NOT_SCORED", `🟡 Not Scored Yet (${counts.NOT_SCORED})`],
+        ["NOT_INTERVIEWED", `⚪ Not Interviewed (${counts.NOT_INTERVIEWED})`]
+      ];
+
       return `
-        <div class="card-warm p-6">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 class="text-lg font-extrabold text-slate-800">Final Single-Proposal Allotments &amp; Conflict Lock</h3>
+        ${conflictList.length ? `
+        <div class="card-warm p-5 mb-6 border-2 border-red-300 bg-red-50/40 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-red-800">⚠️ Multiple-Offer Conflicts to Resolve (${conflictList.length} Candidate${conflictList.length > 1 ? 's' : ''})</h3>
+              <p class="text-xs text-red-700">Selected by 2 or more Guides. Verify documents, discuss offline with Guides (and candidate if needed), then click <b>Lock Final</b> on the approved proposal.</p>
+            </div>
+          </div>
+          <div class="space-y-3">
+            ${conflictList.map(cg => `
+              <div class="p-3.5 rounded-xl bg-white border border-red-200 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-red-100">
+                  <div class="font-extrabold text-sm text-slate-900">
+                    <button onclick="openCandidateProfileModal('${cg.appNo}')" class="text-sky-700 hover:underline">${cg.name} (${cg.appNo}) 👁️</button>
+                    <span class="ml-2 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">${cg.mode || ''}</span>
+                    <span class="ml-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">Docs: ${docsVerByApp[cg.appNo] || 'Pending'}</span>
+                  </div>
+                  <span class="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-extrabold">${cg.offers.length} Competing Selections</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                  ${cg.offers.sort((x, y) => Number(y.Total_Marks_100 || 0) - Number(x.Total_Marks_100 || 0)).map(o => `
+                    <div class="p-2.5 rounded-lg border ${o.Final_Allotted === 'YES' ? 'bg-emerald-50 border-emerald-300' : 'bg-[#FDFBF7] border-[#EFE8DF]'} flex items-center justify-between gap-2">
+                      <div>
+                        <div class="font-extrabold text-slate-900">${o.Guide_Name}</div>
+                        <div class="text-[11px] text-slate-600">Proposal <b>${o.Proposal_ID}</b> • Pref P${o.Preference_Rank} • Score: <b class="text-emerald-700">${o.Total_Marks_100 || '-'}/100</b></div>
+                      </div>
+                      <div class="shrink-0">
+                        ${o.Final_Allotted === 'YES'
+                          ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px]">🔒 Final Locked</span>'
+                          : (can("lock_final_allotments")
+                              ? `<button onclick="lockAllotment('${o.Map_ID}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">🔒 Lock Final</button>`
+                              : '<span class="text-slate-400 text-[11px]">Office Decision</span>')}
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>` : `
+        <div class="card-warm p-4 mb-6 border-l-4 border-l-emerald-600 bg-emerald-50/40 text-xs font-bold text-emerald-900">
+          ✅ No Multiple-Offer Conflicts right now — every SELECTED candidate has a single Guide.
+        </div>`}
+
+        <div class="card-warm p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-800">All Interview Decisions, Allotments &amp; Conflict Lock (${filtered.length} Shown)</h3>
+              <p class="text-xs text-slate-500">All final allotments are decided by the PhD Office. Filter by any status below (Selected, Waitlist, Not Selected, Absent, Not Scored, Not Interviewed).</p>
+            </div>
             <div class="flex flex-wrap gap-1.5">
               <button onclick="printResultSheetPDF('guide')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white text-xs font-bold">🖨️ Guide-Wise PDF</button>
               <button onclick="downloadResultSheetWord('guide')" class="px-3 py-1.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold">📄 Guide-Wise Word</button>
               <button onclick="printResultSheetPDF('candidate')" class="px-3 py-1.5 rounded-xl bg-[#5C3A21] text-white text-xs font-bold">🖨️ Candidate-Wise PDF</button>
               <button onclick="downloadResultSheetWord('candidate')" class="px-3 py-1.5 rounded-xl bg-[#D94E1F] text-white text-xs font-bold">📄 Candidate-Wise Word</button>
-
             </div>
           </div>
-          <div class="overflow-x-auto">
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${filterPills.map(([k, lbl]) => `
+              <button onclick="setAllotFilter('${k}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${allotFilter === k ? 'bg-[#D94E1F] text-white border-[#D94E1F]' : 'bg-[#FDFBF7] text-slate-700 border-[#EFE8DF] hover:bg-orange-50'}">${lbl}</button>
+            `).join("")}
+          </div>
+
+          <input id="allotSearchInp" type="text" value="${allotSearch}" oninput="onAllotSearch(this.value)" placeholder="🔍 Search Candidate, App No, Guide, or Proposal ID..." class="w-full md:w-96 px-3.5 py-2 border rounded-xl text-xs font-medium" />
+
+          <div class="overflow-x-auto max-h-[65vh]">
             <table class="w-full text-xs text-left">
-              <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Proposal & Guide</th><th class="p-2.5">Total / 100</th><th class="p-2.5">Decision</th><th class="p-2.5">Candidate Choice</th><th class="p-2.5">Lock</th></tr></thead>
+              <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b sticky top-0">
+                <tr>
+                  <th class="p-2.5">Candidate</th>
+                  <th class="p-2.5">Proposal &amp; Guide</th>
+                  <th class="p-2.5">Interview Slot</th>
+                  <th class="p-2.5">Total / 100</th>
+                  <th class="p-2.5">Status / Decision</th>
+                  <th class="p-2.5">Allotment Lock</th>
+                </tr>
+              </thead>
               <tbody class="divide-y">
-                ${list.length ? list.map(a => `<tr><td class="p-2.5 font-bold"><button onclick="openCandidateProfileModal('${a.Application_Number}')" class="text-left text-sky-700 hover:underline">${a.Candidate_Name} (${a.Application_Number}) 👁️</button></td><td class="p-2.5">${a.Proposal_ID} • ${a.Guide_Name}</td><td class="p-2.5 font-bold">${a.Total_Marks_100}</td><td class="p-2.5 font-bold text-[#D94E1F]">${a.Guide_Decision}</td><td class="p-2.5">${a.Candidate_Acceptance}</td><td class="p-2.5">${a.Final_Allotted === 'YES' ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>' : (can("lock_final_allotments") ? `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>` : '<span class="text-slate-400">No Lock Power</span>')}</td></tr>`).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No SELECTED or WAITLISTED candidates yet.</td></tr>`}
+                ${filtered.length ? filtered.map(a => {
+                  const appNo = String(a.Application_Number || "").trim();
+                  const isConf = conflictSet.has(appNo) && String(a.Guide_Decision || "").trim().toUpperCase() === "SELECTED";
+                  const sk = getStatusKey(a);
+                  return `<tr class="${isConf ? 'bg-red-50/60' : ''}">
+                    <td class="p-2.5 font-bold">
+                      <button onclick="openCandidateProfileModal('${appNo}')" class="text-left text-sky-700 hover:underline">${a.Candidate_Name} (${appNo}) 👁️</button>
+                      ${isConf ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-extrabold">CONFLICT</span>' : ''}
+                      <div class="text-[10px] text-slate-400 font-normal">${a.Mode || ''} • Docs: ${docsVerByApp[appNo] || 'Pending'}</div>
+                    </td>
+                    <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name} <span class="text-slate-400">(P${a.Preference_Rank})</span></td>
+                    <td class="p-2.5 whitespace-nowrap">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time || ''}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
+                    <td class="p-2.5 font-bold">${a.Total_Marks_100 !== "" && a.Total_Marks_100 !== undefined ? a.Total_Marks_100 : '-'}</td>
+                    <td class="p-2.5">${statusBadge(a)}</td>
+                    <td class="p-2.5">
+                      ${a.Final_Allotted === 'YES'
+                        ? '<span class="text-emerald-700 font-bold">🔒 Locked</span>'
+                        : ((sk === "SELECTED" || sk === "WAITLIST")
+                            ? (can("lock_final_allotments")
+                                ? `<button onclick="lockAllotment('${a.Map_ID}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Lock Final</button>`
+                                : '<span class="text-slate-400">No Lock Power</span>')
+                            : '<span class="text-slate-300">—</span>')}
+                    </td>
+                  </tr>`;
+                }).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No records match this filter.</td></tr>`}
               </tbody>
             </table>
           </div>
         </div>
 
         <div class="card-warm p-6 mt-6">
-          <h3 class="text-lg font-extrabold text-slate-800 mb-3">Candidate Uploaded Documents & Verification (${(appData.documents || []).length})</h3>
+          <h3 class="text-lg font-extrabold text-slate-800 mb-3">Candidate Uploaded Documents &amp; Verification (${(appData.documents || []).length})</h3>
           <div class="overflow-x-auto max-h-[50vh]">
             <table class="w-full text-xs text-left">
               <thead class="bg-[#FDFBF7] text-slate-500 uppercase border-b sticky top-0"><tr><th class="p-2.5">Candidate</th><th class="p-2.5">Mode</th><th class="p-2.5">Document</th><th class="p-2.5">File</th><th class="p-2.5">Verify Candidate Docs</th></tr></thead>
@@ -3916,7 +4083,7 @@
             <td>${a.Intent_Marks_30 !== "" ? a.Intent_Marks_30 : "-"}</td>
             <td><b>${a.Total_Marks_100 !== "" ? a.Total_Marks_100 : "-"}</b></td>
             <td><b>${a.Guide_Decision || "NOT INTERVIEWED"}</b></td>
-            <td>${a.Final_Allotted === "YES" ? "LOCKED" : (a.Candidate_Acceptance || "-")}</td>
+            <td>${a.Final_Allotted === "YES" ? "LOCKED" : "-"}</td>
           </tr>`).join("")}
         </tbody>
       </table>`;
