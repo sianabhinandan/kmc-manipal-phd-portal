@@ -806,7 +806,7 @@
         if (can("sync_match_data")) btns.push(`<button onclick="runSync()" class="btn-pill bg-[#5C3A21]">🔄 Sync & Match (Pref 1-10)</button>`);
         if (can("init_drive_folders")) btns.push(`<button onclick="runDriveInit()" class="btn-pill bg-[#0F766E]">📁 Init Drive Folders</button>`);
         if (can("view_master_schedule") || can("generate_slots")) btns.push(`<button onclick="switchTab('slots')" class="btn-pill bg-[#4F46E5]">📅 Schedule & Slots (${activeCoOrgs})</button>`);
-        if (can("export_mahe_excel")) btns.push(`<button onclick="exportMaheExcel()" class="btn-pill bg-[#D94E1F]">📊 Export MAHE Excel</button>`);
+        if (currentUser.role === "SUPER_ADMIN" || currentUser.role === "ADMIN") btns.push(`<button onclick="exportMaheExcel()" class="btn-pill bg-[#D94E1F]">📊 Export MAHE Excel (.xlsx)</button>`);
         if (can("manage_guide_prefs")) btns.push(`<button onclick="switchTab('guidePrefs')" class="btn-pill bg-[#0369A1]">🎯 Guide Pref Limits</button>`);
         if (can("view_allotments") || can("verify_candidate_docs")) btns.push(`<button onclick="switchTab('allotments')" class="btn-pill bg-[#BE123C]">⚠️ Allotments & Docs (${conflicts})</button>`);
         if (can("view_user_credentials")) btns.push(`<button onclick="switchTab('users')" class="btn-pill bg-[#334155]">🔑 Manage User Powers</button>`);
@@ -2496,6 +2496,7 @@
               <p class="text-xs text-slate-500">All final allotments are decided by the PhD Office. Filter by any status below (Selected, Waitlist, Not Selected, Absent, Not Scored, Not Interviewed).</p>
             </div>
             <div class="flex flex-wrap gap-1.5">
+              ${(currentUser.role === "SUPER_ADMIN" || currentUser.role === "ADMIN") ? `<button onclick="exportMaheExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-xs">📊 Export MAHE Excel (.xlsx)</button>` : ''}
               <button onclick="printResultSheetPDF('guide')" class="px-3 py-1.5 rounded-xl bg-[#0369A1] text-white text-xs font-bold">🖨️ Guide-Wise PDF</button>
               <button onclick="downloadResultSheetWord('guide')" class="px-3 py-1.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold">📄 Guide-Wise Word</button>
               <button onclick="printResultSheetPDF('candidate')" class="px-3 py-1.5 rounded-xl bg-[#5C3A21] text-white text-xs font-bold">🖨️ Candidate-Wise PDF</button>
@@ -3894,13 +3895,215 @@
       if (r.success) refreshData();
     }
     async function exportMaheExcel() {
-      const r = await apiCall("exportMaheData", { requesterRole: currentUser.role });
-      if (!r.success) { showToast(r.error, true); return; }
+      if (!currentUser || !["SUPER_ADMIN", "ADMIN"].includes(currentUser.role)) {
+        showToast("Restricted: Only Super Admin and Admin can generate the MAHE Excel report.", true);
+        return;
+      }
+      showToast("Syncing live marks & building MAHE Excel report...");
+      const live = await apiCall("getDashboardData", { userId: currentUser.userId, role: currentUser.role });
+      if (!live.success) { showToast(live.error || "Could not fetch live data.", true); return; }
+
+      const ftRaw = live.candidatesFT || [];
+      const ptRaw = live.candidatesPT || [];
+      const apps = live.applications || [];
+
+      // Group all Applications_Map rows by Application Number
+      const appsByCand = {};
+      apps.forEach(a => {
+        const id = String(a.Application_Number || "").trim();
+        if (!id) return;
+        if (!appsByCand[id]) appsByCand[id] = [];
+        appsByCand[id].push(a);
+      });
+
+      // Check for unresolved Multi-Offer Conflicts (2+ SELECTED rows with none Final_Allotted === YES)
+      const unresolvedConflicts = [];
+      Object.keys(appsByCand).forEach(appNo => {
+        const list = appsByCand[appNo];
+        const selRows = list.filter(a => String(a.Guide_Decision || "").trim().toUpperCase() === "SELECTED");
+        const hasLocked = list.some(a => String(a.Final_Allotted || "").trim().toUpperCase() === "YES");
+        if (selRows.length > 1 && !hasLocked) {
+          unresolvedConflicts.push(`${selRows[0].Candidate_Name} (${appNo})`);
+        }
+      });
+
+      if (unresolvedConflicts.length > 0) {
+        const proceed = confirm(
+          `⚠️ Note: ${unresolvedConflicts.length} candidate(s) have unresolved Multiple-Offer Conflicts (Selected by 2+ guides and not yet Final Locked):\n\n` +
+          unresolvedConflicts.slice(0, 8).join("\n") +
+          (unresolvedConflicts.length > 8 ? `\n...and ${unresolvedConflicts.length - 8} more` : "") +
+          `\n\nClick OK to export now (the report will use their highest-scored Selected proposal), or Cancel to lock their final proposal first in Allotments & Docs.`
+        );
+        if (!proceed) return;
+      }
+
+      // Normalize Guide_Decision to MAHE's 5 exact permitted statuses ONLY:
+      // Selected | Waitlisted | Not Selected | Absent | Not Interviewed
+      const toMaheStatus = (rawDec) => {
+        const d = String(rawDec || "").trim().toUpperCase();
+        if (d === "SELECTED") return "Selected";
+        if (d.startsWith("WAITLIST")) return "Waitlisted";
+        if (d === "NOT SELECTED") return "Not Selected";
+        if (d === "ABSENT") return "Absent";
+        return "Not Interviewed";
+      };
+
+      const decisionPriority = (rawDec) => {
+        const d = String(rawDec || "").trim().toUpperCase();
+        if (d === "SELECTED") return 0;
+        const m = /^WAITLIST\s+(\d+)$/.exec(d);
+        if (m) return Number(m[1]);
+        if (d === "WAITLISTED") return 9;
+        if (d === "NOT SELECTED") return 20;
+        if (d === "ABSENT") return 30;
+        return 50;
+      };
+
+      const toNumOrBlank = (v) => {
+        if (v === "" || v === null || v === undefined) return "";
+        const n = Number(v);
+        return isNaN(n) ? "" : Number(n.toFixed(2));
+      };
+
+      const pickWinningApp = (appNo) => {
+        const list = appsByCand[appNo] || [];
+        if (!list.length) return null;
+        const locked = list.find(a => String(a.Final_Allotted || "").trim().toUpperCase() === "YES");
+        if (locked) return locked;
+        const sorted = list.slice().sort((a, b) =>
+          (decisionPriority(a.Guide_Decision) - decisionPriority(b.Guide_Decision)) ||
+          (Number(b.Total_Marks_100 || 0) - Number(a.Total_Marks_100 || 0)) ||
+          (Number(a.Preference_Rank || 99) - Number(b.Preference_Rank || 99))
+        );
+        return sorted[0];
+      };
+
+      const MAHE_HEADERS = [
+        "Application Number",       // Col A
+        "Applicant Name",           // Col B
+        "Mode of PhD",              // Col C
+        "PhD Stream",               // Col D
+        "PHD Domain Category",      // Col E
+        "Email",                    // Col F
+        "Phone",                    // Col G
+        "Exam Type",                // Col H
+        "Total secured",            // Col I
+        "Total Maximum score",      // Col J
+        "MET Marks (Out of 35)",    // Col K
+        "Domain Knowledge (35)",    // Col L
+        "Intent / Approach (30)",   // Col M
+        "Total Marks (100)",        // Col N
+        "Status",                   // Col O
+        "Proposal ID Allotted",     // Col P
+        "Preference 1", "Preference 2", "Preference 3", "Preference 4", "Preference 5",
+        "Preference 6", "Preference 7", "Preference 8", "Preference 9", "Preference 10"
+      ];
+
+      const buildMaheSheet = (candList) => {
+        const statusTally = { Selected: 0, Waitlisted: 0, "Not Selected": 0, Absent: 0, "Not Interviewed": 0 };
+        const aoa = [MAHE_HEADERS];
+        candList.forEach(c => {
+          const appNo = String(c["Application Number"] || "").trim();
+          const win = pickWinningApp(appNo);
+          const metNum = toNumOrBlank(c["MET Marks (Out of 35)"]);
+
+          let domVal = "";
+          let intVal = "";
+          let totVal = "";
+          let maheStatus = "Not Interviewed";
+          let propAllotted = "";
+
+          if (win) {
+            maheStatus = toMaheStatus(win.Guide_Decision);
+            if (maheStatus === "Selected" || maheStatus === "Waitlisted" || maheStatus === "Not Selected") {
+              domVal = toNumOrBlank(win.Domain_Marks_35);
+              intVal = toNumOrBlank(win.Intent_Marks_30);
+              if (metNum !== "" && domVal !== "" && intVal !== "") {
+                totVal = Number((metNum + domVal + intVal).toFixed(2));
+              } else {
+                totVal = toNumOrBlank(win.Total_Marks_100);
+              }
+            }
+            if (maheStatus === "Selected" || maheStatus === "Waitlisted") {
+              propAllotted = String(win.Proposal_ID || "").trim();
+            }
+          } else if (c["Status"]) {
+            // Fallback if candidate had manually entered status in Candidates sheet
+            maheStatus = toMaheStatus(c["Status"]);
+            if (maheStatus === "Selected" || maheStatus === "Waitlisted" || maheStatus === "Not Selected") {
+              domVal = toNumOrBlank(c["Domain Knowledge (35)"]);
+              intVal = toNumOrBlank(c["Intent / Approach (30)"]);
+              totVal = toNumOrBlank(c["Total Marks (100)"]);
+            }
+            if (maheStatus === "Selected" || maheStatus === "Waitlisted") {
+              propAllotted = String(c["Proposal ID Allotted"] || "").trim();
+            }
+          }
+
+          statusTally[maheStatus] = (statusTally[maheStatus] || 0) + 1;
+
+          aoa.push([
+            c["Application Number"] || "",
+            c["Applicant Name"] || "",
+            c["Mode of PhD"] || "",
+            c["PhD Stream"] || "",
+            c["PHD Domain Category"] || "",
+            c["Email"] || "",
+            c["Phone"] || "",
+            c["Exam Type"] || "",
+            c["Total secured"] !== undefined ? c["Total secured"] : "",
+            c["Total Maximum score"] !== undefined ? c["Total Maximum score"] : "",
+            metNum,
+            domVal,
+            intVal,
+            totVal,
+            maheStatus,
+            propAllotted,
+            c["Preference 1"] || "", c["Preference 2"] || "", c["Preference 3"] || "",
+            c["Preference 4"] || "", c["Preference 5"] || "", c["Preference 6"] || "",
+            c["Preference 7"] || "", c["Preference 8"] || "", c["Preference 9"] || "",
+            c["Preference 10"] || ""
+          ]);
+        });
+
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws["!cols"] = [
+          { wch: 18 }, { wch: 24 }, { wch: 12 }, { wch: 18 }, { wch: 22 },
+          { wch: 26 }, { wch: 14 }, { wch: 14 }, { wch: 13 }, { wch: 16 },
+          { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 16 }, { wch: 18 },
+          { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 13 },
+          { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 13 }
+        ];
+        return { ws, tally: statusTally, total: candList.length };
+      };
+
+      const ftSheet = buildMaheSheet(ftRaw);
+      const ptSheet = buildMaheSheet(ptRaw);
+
+      const summaryAoa = [
+        ["Kasturba Medical College, Manipal — MAHE PhD Interview Report Summary"],
+        ["Generated At (IST):", new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })],
+        [],
+        ["MAHE Status (Column O)", "Full Time", "Part Time", "Total"],
+        ["Selected", ftSheet.tally.Selected, ptSheet.tally.Selected, ftSheet.tally.Selected + ptSheet.tally.Selected],
+        ["Waitlisted", ftSheet.tally.Waitlisted, ptSheet.tally.Waitlisted, ftSheet.tally.Waitlisted + ptSheet.tally.Waitlisted],
+        ["Not Selected", ftSheet.tally["Not Selected"], ptSheet.tally["Not Selected"], ftSheet.tally["Not Selected"] + ptSheet.tally["Not Selected"]],
+        ["Absent", ftSheet.tally.Absent, ptSheet.tally.Absent, ftSheet.tally.Absent + ptSheet.tally.Absent],
+        ["Not Interviewed", ftSheet.tally["Not Interviewed"], ptSheet.tally["Not Interviewed"], ftSheet.tally["Not Interviewed"] + ptSheet.tally["Not Interviewed"]],
+        ["TOTAL CANDIDATES", ftSheet.total, ptSheet.total, ftSheet.total + ptSheet.total],
+        [],
+        ["Unresolved Multi-Offer Conflicts:", unresolvedConflicts.length ? unresolvedConflicts.join(", ") : "None (All clear)"]
+      ];
+      const wsSum = XLSX.utils.aoa_to_sheet(summaryAoa);
+      wsSum["!cols"] = [{ wch: 30 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
+
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.fullTime), "FullTime_MAHE");
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.partTime), "PartTime_MAHE");
-      XLSX.writeFile(wb, "KMC_Manipal_PhD_MAHE_Report_2026.xlsx");
-      showToast("MAHE Excel Report downloaded!");
+      XLSX.utils.book_append_sheet(wb, ftSheet.ws, "FullTime_MAHE");
+      XLSX.utils.book_append_sheet(wb, ptSheet.ws, "PartTime_MAHE");
+      XLSX.utils.book_append_sheet(wb, wsSum, "Summary_Counts");
+      const dtTag = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `KMC_Manipal_PhD_MAHE_Report_${dtTag}.xlsx`);
+      showToast(`MAHE Excel Report downloaded! (FT: ${ftSheet.total}, PT: ${ptSheet.total})`);
     }
 
     function openModal(title, html) { document.getElementById("modalTitle").textContent = title; document.getElementById("modalBody").innerHTML = html; document.getElementById("modalOverlay").classList.remove("hidden-el"); }
