@@ -2253,6 +2253,22 @@
         if (id) docsVerByApp[id] = String(c["Docs_Verified"] || "Pending").trim();
       });
 
+      // Lookup exact Coordinator on duty per booked Map_ID (with fallback to Assigned_Observer)
+      const coordByMapId = {};
+      ((appData && appData.slots) || []).forEach(s => {
+        if (String(s.Is_Booked || "").toUpperCase() === "YES" && s.Map_ID && s.Member_Name) {
+          coordByMapId[String(s.Map_ID).trim()] = String(s.Member_Name).trim();
+        }
+      });
+      const getCoordLabel = (a) => {
+        const mid = String(a.Map_ID || "").trim();
+        if (mid && coordByMapId[mid]) return coordByMapId[mid];
+        const obs = String(a.Assigned_Observer || "").trim();
+        if (!obs) return "-";
+        const stripped = obs.replace(/\s*\([^)]*\)\s*$/, "").trim();
+        return stripped || formatRoomLabel(obs);
+      };
+
       const getStatusKey = (a) => {
         const d = String(a.Guide_Decision || "").trim().toUpperCase();
         if (d === "SELECTED") return "SELECTED";
@@ -2301,7 +2317,7 @@
         if (allotFilter === "CONFLICTS" && !(conflictSet.has(appNo) && sk === "SELECTED")) return false;
         else if (allotFilter !== "ALL" && allotFilter !== "CONFLICTS" && sk !== allotFilter) return false;
         if (q) {
-          const hay = `${a.Candidate_Name || ""} ${appNo} ${a.Proposal_ID || ""} ${a.Guide_Name || ""} ${a.Guide_Decision || ""}`.toLowerCase();
+          const hay = `${a.Candidate_Name || ""} ${appNo} ${a.Proposal_ID || ""} ${a.Guide_Name || ""} ${getCoordLabel(a)} ${a.Guide_Decision || ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -2453,7 +2469,7 @@
                     <div class="p-2.5 rounded-lg border ${o.Final_Allotted === 'YES' ? 'bg-emerald-50 border-emerald-300' : 'bg-[#FDFBF7] border-[#EFE8DF]'} flex items-center justify-between gap-2">
                       <div>
                         <div class="font-extrabold text-slate-900">${o.Guide_Name}</div>
-                        <div class="text-[11px] text-slate-600">Proposal <b>${o.Proposal_ID}</b> • Pref P${o.Preference_Rank} • Score: <b class="text-emerald-700">${o.Total_Marks_100 || '-'}/100</b></div>
+                        <div class="text-[11px] text-slate-600">Proposal <b>${o.Proposal_ID}</b> • Pref P${o.Preference_Rank} • Score: <b class="text-emerald-700">${o.Total_Marks_100 || '-'}/100</b> • Coord: <b class="text-slate-800">${getCoordLabel(o)}</b></div>
                       </div>
                       <div class="shrink-0">
                         ${o.Final_Allotted === 'YES'
@@ -2493,7 +2509,7 @@
             `).join("")}
           </div>
 
-          <input id="allotSearchInp" type="text" value="${allotSearch}" oninput="onAllotSearch(this.value)" placeholder="🔍 Search Candidate, App No, Guide, or Proposal ID..." class="w-full md:w-96 px-3.5 py-2 border rounded-xl text-xs font-medium" />
+          <input id="allotSearchInp" type="text" value="${allotSearch}" oninput="onAllotSearch(this.value)" placeholder="🔍 Search Candidate, App No, Guide, Coordinator, or Proposal ID..." class="w-full md:w-96 px-3.5 py-2 border rounded-xl text-xs font-medium" />
 
           <div class="overflow-x-auto max-h-[65vh]">
             <table class="w-full text-xs text-left">
@@ -2502,6 +2518,7 @@
                   <th class="p-2.5">Candidate</th>
                   <th class="p-2.5">Proposal &amp; Guide</th>
                   <th class="p-2.5">Interview Slot</th>
+                  <th class="p-2.5">Coordinator</th>
                   <th class="p-2.5">Total / 100</th>
                   <th class="p-2.5">Status / Decision</th>
                   <th class="p-2.5">Allotment Lock</th>
@@ -2520,6 +2537,7 @@
                     </td>
                     <td class="p-2.5"><b>${a.Proposal_ID}</b> • ${a.Guide_Name} <span class="text-slate-400">(P${a.Preference_Rank})</span></td>
                     <td class="p-2.5 whitespace-nowrap">${a.Interview_Date ? `<b>${a.Interview_Date}</b><div class="text-[10px] text-slate-500">${a.Interview_Time || ''}</div>` : '<span class="text-slate-400">Not Scheduled</span>'}</td>
+                    <td class="p-2.5 font-semibold text-slate-700">${getCoordLabel(a)}</td>
                     <td class="p-2.5 font-bold">${a.Total_Marks_100 !== "" && a.Total_Marks_100 !== undefined ? a.Total_Marks_100 : '-'}</td>
                     <td class="p-2.5">${statusBadge(a)}</td>
                     <td class="p-2.5">
@@ -2532,7 +2550,7 @@
                             : '<span class="text-slate-300">—</span>')}
                     </td>
                   </tr>`;
-                }).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-400">No records match this filter.</td></tr>`}
+                }).join("") : `<tr><td colspan="7" class="p-6 text-center text-slate-400">No records match this filter.</td></tr>`}
               </tbody>
             </table>
           </div>
